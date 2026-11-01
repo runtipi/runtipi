@@ -5,6 +5,20 @@ import { TotpAuthenticator } from '../totp-authenticator';
 afterEach(() => vi.useRealTimers());
 
 describe('TotpAuthenticator', () => {
+  const STEP_MS = 30_000;
+
+  // Generate a token for a specific timestep offset relative to the current one.
+  // Aligning to step boundaries instead of subtracting from Date.now() avoids
+  // flakiness when the test runs within a second of a step rollover.
+  // create() does not inherit options, so allOptions() supplies the existing configuration.
+  const tokenForStepOffset = (secret: string, offset: number): string => {
+    const currentStep = Math.floor(Date.now() / STEP_MS);
+    return TotpAuthenticator.create({
+      ...TotpAuthenticator.allOptions(),
+      epoch: (currentStep + offset) * STEP_MS,
+    }).generate(secret);
+  };
+
   it('accepts existing ten-byte secrets with the same six-digit tokens', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
@@ -29,5 +43,35 @@ describe('TotpAuthenticator', () => {
     expect(uri.hostname).toBe('totp');
     expect(uri.searchParams.get('secret')).toBe(secret);
     expect(uri.searchParams.get('issuer')).toBe('Runtipi');
+  });
+
+  it('accepts the code for the current timestep', () => {
+    const secret = TotpAuthenticator.generateSecret();
+
+    expect(TotpAuthenticator.check(tokenForStepOffset(secret, 0), secret)).toBe(true);
+  });
+
+  it('accepts the code from the previous timestep as a grace period', () => {
+    const secret = TotpAuthenticator.generateSecret();
+
+    expect(TotpAuthenticator.check(tokenForStepOffset(secret, -1), secret)).toBe(true);
+  });
+
+  it('accepts the code from the next timestep as a grace period', () => {
+    const secret = TotpAuthenticator.generateSecret();
+
+    expect(TotpAuthenticator.check(tokenForStepOffset(secret, 1), secret)).toBe(true);
+  });
+
+  it('rejects the code from two timesteps back', () => {
+    const secret = TotpAuthenticator.generateSecret();
+
+    expect(TotpAuthenticator.check(tokenForStepOffset(secret, -2), secret)).toBe(false);
+  });
+
+  it('rejects the code from two timesteps ahead', () => {
+    const secret = TotpAuthenticator.generateSecret();
+
+    expect(TotpAuthenticator.check(tokenForStepOffset(secret, 2), secret)).toBe(false);
   });
 });
