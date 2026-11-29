@@ -211,7 +211,7 @@ export const InstallForm: React.FC<IProps> = ({ formFields = [], info, onSubmit,
 
     for (const [key, value] of Object.entries(validationErrors)) {
       if (value) {
-        setError(key, { message: t(value.messageKey, value.params) });
+        setError(key, { message: t(value.messageKey, value.params ?? {}) });
       }
     }
 
