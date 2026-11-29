@@ -18,6 +18,7 @@ i18n
       useSuspense: true,
     },
     fallbackLng: 'en',
+    returnEmptyString: true,
     load: 'currentOnly',
     interpolation: {
       escapeValue: false,
