@@ -1,6 +1,6 @@
 ARG NODE_VERSION="jod"
 ARG ALPINE_VERSION="3.24"
-ARG BUN_VERSION="1.4.4"
+ARG BUN_VERSION="1.4.5"
 
 FROM oven/bun:${BUN_VERSION}-alpine AS bun_base
 FROM node:${NODE_VERSION}-alpine${ALPINE_VERSION} AS node_base
