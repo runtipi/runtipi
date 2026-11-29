@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import type { FilesystemService } from '@/core/filesystem/filesystem.service';
 import type { LoggerService } from '@/core/logger/logger.service';
-import { Cause, Chunk, Effect, Exit } from 'effect';
+import { Cause, Effect, Exit } from 'effect';
 
 export const backupStep = <A>(operation: () => Promise<A>) =>
   Effect.tryPromise({
@@ -12,7 +12,10 @@ export const backupStep = <A>(operation: () => Promise<A>) =>
 export async function runBackupEffect<A, E>(effect: Effect.Effect<A, E>) {
   const result = await Effect.runPromiseExit(effect);
   if (Exit.isFailure(result)) {
-    const errors = [...Chunk.toReadonlyArray(Cause.failures(result.cause)), ...Chunk.toReadonlyArray(Cause.defects(result.cause))];
+    const failures = result.cause.reasons.filter(Cause.isFailReason).map((reason) => reason.error);
+    const defects = result.cause.reasons.filter(Cause.isDieReason).map((reason) => reason.defect);
+    const errors = [...failures, ...defects];
+
     if (errors.length > 1) {
       throw new AggregateError(errors, 'Backup operation and recovery failed');
     }
@@ -63,6 +66,6 @@ export class BackupResources {
   }
 
   private cleanup(operation: () => Promise<void>, message: string) {
-    return backupStep(operation).pipe(Effect.catchAll((error) => Effect.sync(() => this.logger.warn(message, error))));
+    return backupStep(operation).pipe(Effect.catch((error) => Effect.sync(() => this.logger.warn(message, error))));
   }
 }
