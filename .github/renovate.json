@@ -21,6 +21,14 @@
       "minimumReleaseAge": null
     },
     {
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["node"],
+      "matchFileNames": [".github/workflows/ci.yml"],
+      "matchCurrentVersion": "22.x",
+      "allowedVersions": "22.x",
+      "description": "Test the production Docker runtime alongside Node 26."
+    },
+    {
       "matchManagers": ["bun"],
       "minimumReleaseAge": "3 days"
     },
