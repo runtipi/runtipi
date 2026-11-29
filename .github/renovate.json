@@ -38,6 +38,12 @@
       "groupName": "bun minor and patch dependencies"
     },
     {
+      "matchManagers": ["bun"],
+      "matchPackageNames": ["@nestjs/terminus"],
+      "allowedVersions": "<12.2.0",
+      "description": "Terminus 12.2 loads optional health indicators' peers at application startup."
+    },
+    {
       "matchPackageNames": ["@types/psl"],
       "allowedVersions": "<1.11.0",
       "description": "Keep standalone declarations until psl exposes its bundled types through its export map."
