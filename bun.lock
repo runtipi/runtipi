@@ -177,7 +177,7 @@
         "immer": "^11.2.10",
         "isbot": "^5.2.4",
         "js-cookie": "^3.0.8",
-        "let-it-go": "^1.1.0",
+        "let-it-go": "^3.0.0",
         "motion": "^12.43.0",
         "qrcode.react": "^4.2.0",
         "react": "^19.3.1",
@@ -2154,7 +2154,7 @@
 
     "lefthook-windows-x64": ["lefthook-windows-x64@2.2.4", "", { "os": "win32", "cpu": "x64" }, "sha512-WItmEGBXj4jJc0LqVwbqIuQUxETu8I3Bu76emeJBr0mX9lcGhXNiWnbjIRmY2HHBbK1iyj/ncCIClVBeiSAnNQ=="],
 
-    "let-it-go": ["let-it-go@1.1.0", "", {}, "sha512-STi9QnLD0e9+1WZfSlw1m/GUTrrZUKsbopji2S9cZp5OVp9SWoU/qX3cMcqMNGIer7OmaFw+t4TEn6ki72ZTHw=="],
+    "let-it-go": ["let-it-go@3.0.0", "", {}, "sha512-7Yj2d+GbxYMMsFGD3Biz+wunFeA0s6VHEgQAh34xi0E4YrbN5caBuINzQcUIAQkTgQOTMhdjuGwtEhx6CzSsJA=="],
 
     "libphonenumber-js": ["libphonenumber-js@1.12.24", "", {}, "sha512-l5IlyL9AONj4voSd7q9xkuQOL4u8Ty44puTic7J88CmdXkxfGsRfoVLXHCxppwehgpb/Chdb80FFehHqjN3ItQ=="],
 
