@@ -55,7 +55,7 @@
     "isbot": "^5.2.4",
     "js-cookie": "^3.0.8",
     "let-it-go": "^1.1.0",
-    "motion": "^12.43.0",
+    "motion": "^14.14.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
