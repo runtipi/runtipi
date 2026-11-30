@@ -65,7 +65,7 @@
     "react-i18next": "^17.1.13",
     "react-markdown": "^10.1.0",
     "react-router": "^7.18.7",
-    "react-timezone-select": "^3.3.3",
+    "react-timezone-select": "^4.1.0",
     "react-tooltip": "^5.30.1",
     "rehype-raw": "^7.0.0",
     "rehype-sanitize": "^6.0.0",
