@@ -15,7 +15,8 @@ export const AppTile: React.FC<{
   status: AppStatusType;
   updateAvailable: boolean;
   pendingRestart?: boolean;
-}> = ({ info, status, updateAvailable, pendingRestart }) => {
+  storeId?: string;
+}> = ({ info, status, updateAvailable, pendingRestart, storeId }) => {
   const { t } = useTranslation();
 
   var badge = null;
@@ -66,6 +67,7 @@ export const AppTile: React.FC<{
             <AppStatus lite status={status} />
           </div>
           <div className="text-muted">{limitText(info.short_desc, 50)}</div>
+          {storeId && <span className="badge bg-muted text-white align-self-start mt-1 text-wrap text-break">{storeId}</span>}
         </div>
       </div>
       {badge}
