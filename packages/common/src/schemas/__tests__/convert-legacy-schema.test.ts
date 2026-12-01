@@ -1,7 +1,34 @@
 import { describe, it, expect } from 'vitest';
-import { convertLegacyToYaml } from '../utils/convert-legacy-schema.js';
+import { parse, stringify } from 'yaml';
+import { convertLegacyToYaml, convertYamlToLegacy } from '../utils/convert-legacy-schema.js';
 
 describe('convertLegacyToYaml', () => {
+  it.each([
+    { version: 1, schemaVersion: undefined },
+    { version: 2, schemaVersion: 2 },
+  ])('should preserve exec-form and shell-form health checks from schema V$version', ({ schemaVersion }) => {
+    const execTest = ['CMD', '/app/health check', '--header', 'X-Status: "ready now"', ''];
+    const shellTest = 'curl -fsS http://localhost/health || exit 1';
+    const input = {
+      schemaVersion,
+      services: [
+        { name: 'exec-check', image: 'app:latest', isMain: true, healthCheck: { test: execTest } },
+        { name: 'shell-check', image: 'app:latest', healthCheck: { test: shellTest } },
+      ],
+    };
+
+    const yaml = stringify(convertLegacyToYaml(input));
+    const compose: unknown = parse(yaml);
+
+    expect(compose).toMatchObject({
+      services: {
+        'exec-check': { healthcheck: { test: execTest } },
+        'shell-check': { healthcheck: { test: shellTest } },
+      },
+    });
+    expect(convertYamlToLegacy(compose).services.map((service) => service.healthCheck?.test)).toEqual([execTest, shellTest]);
+  });
+
   it('should correctly convert legacy JSON with overrides to YAML format', () => {
     const legacyJson = {
       services: [

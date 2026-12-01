@@ -254,13 +254,7 @@ const convertServiceFromYaml = (name: string, service: Partial<ServiceSchema>): 
     const options = parts[2]?.split(',') || [];
 
     const propagation = options.find((opt) => ['rprivate', 'private', 'rshared', 'shared', 'rslave', 'slave'].includes(opt)) as
-      | 'rprivate'
-      | 'private'
-      | 'rshared'
-      | 'shared'
-      | 'rslave'
-      | 'slave'
-      | undefined;
+      'rprivate' | 'private' | 'rshared' | 'shared' | 'rslave' | 'slave' | undefined;
 
     const vol: Record<string, unknown> = {
       hostPath,
@@ -278,7 +272,7 @@ const convertServiceFromYaml = (name: string, service: Partial<ServiceSchema>): 
   const healthCheck = healthcheck
     ? Object.fromEntries(
         Object.entries({
-          test: healthcheck.test as string,
+          test: healthcheck.test,
           interval: healthcheck.interval as string | undefined,
           timeout: healthcheck.timeout as string | undefined,
           retries: healthcheck.retries as number | undefined,
