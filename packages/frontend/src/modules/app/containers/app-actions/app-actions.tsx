@@ -226,39 +226,55 @@ export const AppActions = ({ app, info, localDomain, metadata, sslPort }: IProps
   );
   const InstallButton = <ActionButton key="install" onClick={installDisclosure.open} title={t('APP_ACTION_INSTALL')} intent="success" />;
 
-  const OpenButton = (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button className="action-button">
-          {t('APP_ACTION_OPEN')}
-          <IconExternalLink className="ms-1" size={14} />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent>
-        <DropdownMenuGroup>
-          {app?.exposed && app.domain && (
-            <DropdownMenuItem onClick={() => handleOpen('domain')}>
-              <IconLock className="text-green me-2" size={16} />
-              {app.domain}
-              {sslPort === 443 ? '' : `:${sslPort}`}
-            </DropdownMenuItem>
-          )}
-          {app?.exposedLocal && (
-            <DropdownMenuItem onClick={() => handleOpen('local_domain')}>
-              <IconLock className="text-muted me-2" size={16} />
-              {appLocalDomain}
-            </DropdownMenuItem>
-          )}
-          {(app?.openPort || !info.dynamic_config) && (
-            <DropdownMenuItem onClick={() => handleOpen('local')}>
-              <IconLockOff className="text-muted me-2" size={16} />
-              {hostname}:{app?.port ?? info.port}
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  const openOptions: { type: OpenType; label: string; icon: React.JSX.Element }[] = [];
+  if (app?.exposed && app.domain) {
+    openOptions.push({
+      type: 'domain',
+      label: `${app.domain}${sslPort === 443 ? '' : `:${sslPort}`}`,
+      icon: <IconLock className="text-green me-2" size={16} />,
+    });
+  }
+  if (app?.exposedLocal) {
+    openOptions.push({ type: 'local_domain', label: appLocalDomain, icon: <IconLock className="text-muted me-2" size={16} /> });
+  }
+  if (app?.openPort || !info.dynamic_config) {
+    openOptions.push({
+      type: 'local',
+      label: `${hostname}:${app?.port ?? info.port ?? ''}`,
+      icon: <IconLockOff className="text-muted me-2" size={16} />,
+    });
+  }
+
+  const [firstOpenOption] = openOptions;
+  const OpenButton =
+    openOptions.length === 1 && firstOpenOption ? (
+      <ActionButton
+        key="open"
+        type="button"
+        title={t('APP_ACTION_OPEN')}
+        IconComponent={IconExternalLink}
+        onClick={() => handleOpen(firstOpenOption.type)}
+      />
+    ) : (
+      <DropdownMenu key="open">
+        <DropdownMenuTrigger asChild>
+          <Button className="action-button">
+            {t('APP_ACTION_OPEN')}
+            <IconExternalLink className="ms-1" size={14} />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuGroup>
+            {openOptions.map(({ type, label, icon }) => (
+              <DropdownMenuItem key={type} onClick={() => handleOpen(type)}>
+                {icon}
+                {label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
 
   const buttons: React.JSX.Element[] = [];
   const listItems: React.JSX.Element[] = [];
@@ -293,7 +309,7 @@ export const AppActions = ({ app, info, localDomain, metadata, sslPort }: IProps
       listItemsDestructive.push(ResetListItem);
       listItemsDestructive.push(RemoveListItem);
 
-      if (!info.no_gui && (app?.exposedLocal || app?.openPort || app?.exposed)) {
+      if (!info.no_gui && firstOpenOption && (app?.exposedLocal || app?.openPort || app?.exposed)) {
         buttons.push(OpenButton);
       }
 
