@@ -81,7 +81,7 @@ export const serviceSchemaArk = type({
     .configure({ message: 'CUSTOM_APP_ERROR_SYSCTL_KEY_INVALID' })
     .optional(),
   healthCheck: type({
-    test: type('string').configure({ message: 'CUSTOM_APP_ERROR_HEALTH_CHECK_TEST_REQUIRED' }),
+    test: type('string | string[]').configure({ message: 'CUSTOM_APP_ERROR_HEALTH_CHECK_TEST_REQUIRED' }),
     interval: type('string').optional(),
     timeout: type('string').optional(),
     retries: type('number').configure({ message: 'CUSTOM_APP_ERROR_HEALTH_CHECK_RETRIES_INVALID' }).optional(),
