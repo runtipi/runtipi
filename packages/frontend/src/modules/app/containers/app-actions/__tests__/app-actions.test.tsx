@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, userEvent } from '@/tests/test-utils';
 import type { AppDetails, AppInfo } from '@/types/app.types';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -86,14 +87,20 @@ describe('AppActions Open', () => {
     { name: 'public domain', access: { exposed: true, domain: 'example.com' }, url: 'https://example.com:8443/library/a%20b?view=list#top' },
     { name: 'local domain', access: { exposedLocal: true }, url: 'https://example.tipi.test:8443/library/a%20b?view=list#top' },
     { name: 'open port', access: { openPort: true }, url: 'http://localhost:8080/library/a%20b?view=list#top' },
-  ])('opens the $name directly when it is the only option', async ({ access, url }) => {
-    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+  ])('links directly to the $name when it is the only option', ({ access, url }) => {
     renderActions(access);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    const link = screen.getByRole('link', { name: 'Open' });
+    expect(link).toHaveAttribute('href', url);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noreferrer');
+  });
 
-    expect(open).toHaveBeenCalledExactlyOnceWith(url, '_blank', 'noreferrer');
-    expect(screen.queryByRole('menu')).toBeNull();
+  it('shows Open for a legacy app with only a port', () => {
+    renderActions({ port: null }, { dynamic_config: false });
+
+    expect(screen.getByText('Open')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', 'http://localhost:8000/library/a%20b?view=list#top');
   });
 
   it('offers a legacy port alongside a configured domain', async () => {
@@ -111,6 +118,6 @@ describe('AppActions Open', () => {
   it('omits Open when exposure is enabled without an available destination', () => {
     renderActions({ exposed: true });
 
-    expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
+    expect(screen.queryByText('Open')).not.toBeInTheDocument();
   });
 });

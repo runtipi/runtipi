@@ -226,6 +226,25 @@ export const AppActions = ({ app, info, localDomain, metadata, sslPort }: IProps
   );
   const InstallButton = <ActionButton key="install" onClick={installDisclosure.open} title={t('APP_ACTION_INSTALL')} intent="success" />;
 
+  const getOpenUrl = (type: OpenType) => {
+    const suffix = info.url_suffix || '';
+
+    if (type === 'domain' && app?.domain) {
+      return `https://${app.domain}${sslPort === 443 ? '' : `:${sslPort}`}${suffix}`;
+    }
+
+    if (type === 'local_domain') {
+      return `https://${appLocalDomain}${suffix}`;
+    }
+
+    const protocol = info.https ? 'https' : 'http';
+    return `${protocol}://${hostname}:${app?.port ?? info.port}${suffix}`;
+  };
+
+  const handleOpen = (type: OpenType) => {
+    window.open(getOpenUrl(type), '_blank', 'noreferrer');
+  };
+
   const openOptions: { type: OpenType; label: string; icon: React.JSX.Element }[] = [];
   if (app?.exposed && app.domain) {
     openOptions.push({
@@ -248,13 +267,12 @@ export const AppActions = ({ app, info, localDomain, metadata, sslPort }: IProps
   const [firstOpenOption] = openOptions;
   const OpenButton =
     openOptions.length === 1 && firstOpenOption ? (
-      <ActionButton
-        key="open"
-        type="button"
-        title={t('APP_ACTION_OPEN')}
-        IconComponent={IconExternalLink}
-        onClick={() => handleOpen(firstOpenOption.type)}
-      />
+      <Button key="open" asChild className="action-button">
+        <a href={getOpenUrl(firstOpenOption.type)} target="_blank" rel="noreferrer">
+          {t('APP_ACTION_OPEN')}
+          <IconExternalLink className="ms-1" size={14} />
+        </a>
+      </Button>
     ) : (
       <DropdownMenu key="open">
         <DropdownMenuTrigger asChild>
@@ -309,7 +327,7 @@ export const AppActions = ({ app, info, localDomain, metadata, sslPort }: IProps
       listItemsDestructive.push(ResetListItem);
       listItemsDestructive.push(RemoveListItem);
 
-      if (!info.no_gui && firstOpenOption && (app?.exposedLocal || app?.openPort || app?.exposed)) {
+      if (!info.no_gui && firstOpenOption) {
         buttons.push(OpenButton);
       }
 
@@ -341,28 +359,6 @@ export const AppActions = ({ app, info, localDomain, metadata, sslPort }: IProps
     default:
       break;
   }
-
-  const handleOpen = (type: OpenType) => {
-    let url = '';
-    const { https } = info;
-    const protocol = https ? 'https' : 'http';
-
-    if (typeof window !== 'undefined') {
-      // Current domain
-      const domain = window.location.hostname;
-      url = `${protocol}://${domain}:${app?.port ?? info.port}${info.url_suffix || ''}`;
-    }
-
-    if (type === 'domain' && app?.domain) {
-      url = `https://${app.domain}${sslPort === 443 ? '' : `:${sslPort}`}${info.url_suffix || ''}`;
-    }
-
-    if (type === 'local_domain') {
-      url = `https://${appLocalDomain}${info.url_suffix || ''}`;
-    }
-
-    window.open(url, '_blank', 'noreferrer');
-  };
 
   return (
     <>
