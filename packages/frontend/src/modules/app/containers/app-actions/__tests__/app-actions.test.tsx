@@ -96,11 +96,20 @@ describe('AppActions Open', () => {
     expect(link).toHaveAttribute('rel', 'noreferrer');
   });
 
-  it('shows Open for a legacy app with only a port', () => {
-    renderActions({ port: null }, { dynamic_config: false });
+  it.each([
+    { source: 'configured', port: 8080, url: 'http://localhost:8080/library/a%20b?view=list#top' },
+    { source: 'default', port: null, url: 'http://localhost:8000/library/a%20b?view=list#top' },
+  ])('shows Open for a legacy app with only a $source port', ({ port, url }) => {
+    renderActions({ port }, { dynamic_config: false });
 
     expect(screen.getByText('Open')).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', 'http://localhost:8000/library/a%20b?view=list#top');
+    expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', url);
+  });
+
+  it('omits Open for a legacy app without a port', () => {
+    renderActions({ port: null }, { dynamic_config: false, port: undefined });
+
+    expect(screen.queryByText('Open')).not.toBeInTheDocument();
   });
 
   it('offers a legacy port alongside a configured domain', async () => {

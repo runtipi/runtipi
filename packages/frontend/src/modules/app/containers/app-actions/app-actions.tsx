@@ -226,6 +226,7 @@ export const AppActions = ({ app, info, localDomain, metadata, sslPort }: IProps
   );
   const InstallButton = <ActionButton key="install" onClick={installDisclosure.open} title={t('APP_ACTION_INSTALL')} intent="success" />;
 
+  const port = app?.port ?? info.port;
   const getOpenUrl = (type: OpenType) => {
     const suffix = info.url_suffix || '';
 
@@ -238,7 +239,7 @@ export const AppActions = ({ app, info, localDomain, metadata, sslPort }: IProps
     }
 
     const protocol = info.https ? 'https' : 'http';
-    return `${protocol}://${hostname}:${app?.port ?? info.port}${suffix}`;
+    return `${protocol}://${hostname}:${port}${suffix}`;
   };
 
   const handleOpen = (type: OpenType) => {
@@ -256,10 +257,10 @@ export const AppActions = ({ app, info, localDomain, metadata, sslPort }: IProps
   if (app?.exposedLocal) {
     openOptions.push({ type: 'local_domain', label: appLocalDomain, icon: <IconLock className="text-muted me-2" size={16} /> });
   }
-  if (app?.openPort || !info.dynamic_config) {
+  if ((app?.openPort || !info.dynamic_config) && port !== undefined) {
     openOptions.push({
       type: 'local',
-      label: `${hostname}:${app?.port ?? info.port ?? ''}`,
+      label: `${hostname}:${port}`,
       icon: <IconLockOff className="text-muted me-2" size={16} />,
     });
   }
