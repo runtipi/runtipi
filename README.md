@@ -39,6 +39,10 @@ Thanks to our generous sponsors for supporting the development of Runtipi:
 
 Visit our website [runtipi.io](https://www.runtipi.io/docs/getting-started/installation?utm_source=github&utm_campaign=readme) for installation instructions, documentation and guides.
 
+You can also deploy it on a VPS with NodeRings:
+
+[![Deploy on NodeRings](https://noderings.com/badges/deploy-on-noderings.svg)](https://noderings.com/deploy/runtipi)
+
 ## 📚 Documentation
 
 You can find more documentation and tutorials / FAQ on [runtipi.io](https://www.runtipi.io/docs/introduction?utm_source=github&utm_campaign=readme)
