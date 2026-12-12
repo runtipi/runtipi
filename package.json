@@ -5,7 +5,7 @@
   "packageManager": "bun@1.4.5",
   "workspaces": {
     "catalog": {
-      "arktype": "^2.1.29"
+      "arktype": "^2.2.10"
     },
     "packages": [
       "packages/*"
@@ -38,13 +38,13 @@
   "license": "GNU General Public License v3.0",
   "devDependencies": {
     "@hey-api/openapi-ts": "^0.99.0",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@types/bun": "^1.4.5",
     "@types/pg": "^8.23.1",
     "dotenv-cli": "^11.1.0",
-    "lefthook": "^2.2.4",
-    "turbo": "^2.11.13",
-    "oxlint": "^1.95.0"
+    "lefthook": "^2.3.2",
+    "turbo": "^2.11.14",
+    "oxlint": "^1.97.0"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4"
