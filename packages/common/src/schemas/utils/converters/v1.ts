@@ -37,7 +37,7 @@ export const serviceSchemaV1 = type({
   environment: type({ '[string]': type.or('string', 'number') }).optional(),
   sysctls: type({ '[string]': 'number' }).optional(),
   healthCheck: type({
-    test: 'string',
+    test: 'string | string[]',
     interval: 'string?',
     timeout: 'string?',
     retries: 'number?',
