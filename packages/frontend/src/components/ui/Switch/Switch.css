@@ -1,10 +1,8 @@
-.switch-root[data-state="checked"],
-.switch-root[data-state="checked"]:focus,
-.switch-root[data-state="checked"]:hover {
-  --tblr-form-switch-color: var(--tblr-white);
-  background-color: var(--tblr-primary);
+/* Radix uses a button, so Tabler's :not(:checked) track rule also applies when on. */
+.switch-root[data-state='checked'] {
+  --tblr-form-switch-bg: var(--tblr-primary);
 }
 
-.switch-root[data-state="checked"]::before {
+.switch-root[data-state='checked']::before {
   inset-inline-start: calc(100% - var(--tblr-form-switch-knob-size) - var(--tblr-form-switch-knob-offset));
 }
