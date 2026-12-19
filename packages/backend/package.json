@@ -74,7 +74,7 @@
     "@nestjs/cli": "^12.0.15",
     "@nestjs/schematics": "^12.0.17",
     "@nestjs/testing": "^12.7.2",
-    "@sentry/cli": "^3.8.4",
+    "@sentry/cli": "^4.8.0",
     "@sentry/core": "^11.27.0",
     "@swc/cli": "0.8.2",
     "@swc/core": "^1.16.31",
