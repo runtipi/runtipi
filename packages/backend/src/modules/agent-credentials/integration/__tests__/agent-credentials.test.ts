@@ -256,7 +256,10 @@ describe('persistent agent credentials', () => {
   });
 
   it('requires password confirmation and rejects CLI credentials', async () => {
-    await expect(credentials.create(ownerId, { name: 'Agent', password: 'wrong', expiresInDays: 1 })).rejects.toThrow('Invalid password');
+    await expect(credentials.create(ownerId, { name: 'Agent', password: 'wrong', expiresInDays: 1 })).rejects.toMatchObject({
+      status: 403,
+      message: 'AUTH_ERROR_INVALID_PASSWORD',
+    });
     await expect(credentials.authenticate('Bearer cli-token')).rejects.toThrow('agent bearer token');
     expect(await credentials.list(ownerId)).toEqual([]);
   });

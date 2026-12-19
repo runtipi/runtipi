@@ -78,11 +78,13 @@ test('shows the token once and retains neither the token nor the password in que
 });
 
 test('allows a failed issuance to be retried without caching its submitted password', async () => {
-  server.use(http.post('http://localhost/api/agent-credentials', () => HttpResponse.json({ message: 'Invalid password' }, { status: 401 })));
+  server.use(
+    http.post('http://localhost/api/agent-credentials', () => HttpResponse.json({ message: 'AUTH_ERROR_INVALID_PASSWORD' }, { status: 403 })),
+  );
   const { user, queryClient, unmount } = await setup();
 
   await user.click(screen.getByRole('button', { name: 'SETTINGS_AGENT_CREATE' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('SETTINGS_AGENT_CREATE_ERROR');
+  expect(await screen.findByRole('alert')).toHaveTextContent('AUTH_ERROR_INVALID_PASSWORD');
   expect(screen.getByRole('button', { name: 'SETTINGS_AGENT_CREATE' })).toBeEnabled();
   expect(screen.getByLabelText('SETTINGS_SECURITY_FORM_CURRENT_PASSWORD')).toHaveValue('');
   expect(

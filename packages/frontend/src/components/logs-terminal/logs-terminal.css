@@ -1,4 +1,5 @@
 .log-terminal {
+  --log-foreground: var(--tblr-body-color);
   height: 300px;
   overflow-y: scroll !important;
 }

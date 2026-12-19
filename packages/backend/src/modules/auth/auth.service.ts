@@ -173,7 +173,7 @@ export class AuthService {
     const valid = await this.passwordConfirmation.verify(user.id, password, user.password);
 
     if (!valid) {
-      throw new TranslatableError('AUTH_ERROR_INVALID_PASSWORD');
+      throw new TranslatableError('AUTH_ERROR_INVALID_PASSWORD', {}, HttpStatus.FORBIDDEN);
     }
 
     const email = newUsername.trim().toLowerCase();
@@ -210,7 +210,7 @@ export class AuthService {
     const valid = await this.passwordConfirmation.verify(user.id, currentPassword, user.password);
 
     if (!valid) {
-      throw new TranslatableError('AUTH_ERROR_INVALID_PASSWORD');
+      throw new TranslatableError('AUTH_ERROR_INVALID_PASSWORD', {}, HttpStatus.FORBIDDEN);
     }
 
     if (newPassword.length < 8) {
@@ -246,7 +246,7 @@ export class AuthService {
 
     const isPasswordValid = await this.passwordConfirmation.verify(user.id, password, user.password);
     if (!isPasswordValid) {
-      throw new TranslatableError('AUTH_ERROR_INVALID_PASSWORD');
+      throw new TranslatableError('AUTH_ERROR_INVALID_PASSWORD', {}, HttpStatus.FORBIDDEN);
     }
 
     if (user.totpEnabled) {
@@ -312,7 +312,7 @@ export class AuthService {
 
     const isPasswordValid = await this.passwordConfirmation.verify(user.id, password, user.password);
     if (!isPasswordValid) {
-      throw new TranslatableError('AUTH_ERROR_INVALID_PASSWORD');
+      throw new TranslatableError('AUTH_ERROR_INVALID_PASSWORD', {}, HttpStatus.FORBIDDEN);
     }
 
     await this.userRepository.updateUser(userId, { totpEnabled: false, totpSecret: null });

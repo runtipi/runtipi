@@ -2,6 +2,7 @@ import Convert from 'ansi-to-html';
 
 const convert = new Convert({
   escapeXML: true,
+  fg: 'var(--log-foreground, CanvasText)',
 });
 
 export const colorizeLogs = async (lines: string[]) =>

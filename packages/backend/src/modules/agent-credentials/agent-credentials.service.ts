@@ -1,10 +1,11 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { TranslatableError } from '@/common/error/translatable-error';
 import { ConfigurationService } from '@/core/config/configuration.service';
 import { DATABASE, type Database } from '@/core/database/database.module';
 import { agentCredential, user } from '@/core/database/drizzle/schema';
 import { PasswordConfirmationService } from '@/core/password/password-confirmation.service';
 import { UserRepository } from '@/modules/user/user.repository';
-import { BadRequestException, ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { and, eq, gt } from 'drizzle-orm';
 import type { CreateAgentCredentialBody } from './agent-credentials.dto';
 
@@ -38,7 +39,11 @@ export class AgentCredentialsService {
 
     return this.db.transaction(async (tx) => {
       const [account] = await tx.select().from(user).where(eq(user.id, userId)).for('update');
-      if (!account || !(await this.passwords.verify(userId, input.password, account.password))) throw new UnauthorizedException('Invalid password');
+      if (!account) throw new UnauthorizedException();
+
+      if (!(await this.passwords.verify(userId, input.password, account.password))) {
+        throw new TranslatableError('AUTH_ERROR_INVALID_PASSWORD', {}, HttpStatus.FORBIDDEN);
+      }
 
       const existing = await tx
         .select({ id: agentCredential.id })

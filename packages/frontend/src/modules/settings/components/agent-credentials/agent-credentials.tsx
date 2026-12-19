@@ -7,7 +7,7 @@ import { createAgentCredential, listAgentCredentials, revokeAgentCredential } fr
 import { AgentClientConfigTabs } from './agent-client-config-tabs';
 
 const queryKey = ['agent-credentials'];
-type Issuance = { status: 'idle' | 'pending' | 'failed' } | { status: 'ready'; token: string; credentialId: string };
+type Issuance = { status: 'idle' | 'pending' } | { status: 'failed'; message: string } | { status: 'ready'; token: string; credentialId: string };
 
 export const AgentCredentials = () => {
   const { t } = useTranslation();
@@ -58,8 +58,12 @@ export const AgentCredentials = () => {
       setIssuance({ status: 'ready', token: result.token, credentialId: result.credential.id });
       setName('');
       void queryClient.invalidateQueries({ queryKey });
-    } catch {
-      if (!controller.signal.aborted) setIssuance({ status: 'failed' });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+
+      const message = error && typeof error === 'object' && 'message' in error ? error.message : undefined;
+      const isPasswordError = message === 'AUTH_ERROR_INVALID_PASSWORD' || message === 'AUTH_ERROR_PASSWORD_TOO_MANY_ATTEMPTS';
+      setIssuance({ status: 'failed', message: isPasswordError ? message : 'SETTINGS_AGENT_CREATE_ERROR' });
     } finally {
       if (request.current === controller) request.current = null;
     }
@@ -111,7 +115,7 @@ export const AgentCredentials = () => {
       </form>
       {issuance.status === 'failed' && (
         <p role="alert" className="text-danger">
-          {t('SETTINGS_AGENT_CREATE_ERROR')}
+          {t(issuance.message)}
         </p>
       )}
       {token && (
