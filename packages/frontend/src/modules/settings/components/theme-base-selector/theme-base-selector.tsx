@@ -14,7 +14,7 @@ export const ThemeBaseSelector = ({ value, onChange }: { value?: ThemeBase; onCh
   const { t } = useTranslation();
 
   const handleChange = (newBaseTheme: ThemeBase) => {
-    document.body.dataset.bsThemeBase = newBaseTheme;
+    document.documentElement.dataset.bsThemeBase = newBaseTheme;
 
     if (onChange) {
       onChange(newBaseTheme);
