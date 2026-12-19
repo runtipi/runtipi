@@ -20,7 +20,7 @@ services:
 
   runtipi-db:
     container_name: runtipi-db
-    image: postgres:14
+    image: postgres:14.25
     restart: unless-stopped
     stop_grace_period: 1m
     volumes:
@@ -41,7 +41,7 @@ services:
 
   runtipi-queue:
     container_name: runtipi-queue
-    image: rabbitmq:4-alpine
+    image: rabbitmq:4.4.2-alpine
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: tipi
