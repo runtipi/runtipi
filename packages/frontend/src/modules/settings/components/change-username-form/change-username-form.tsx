@@ -3,13 +3,12 @@ import { Button } from '@/components/ui/Button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/Dialog';
 import { Input } from '@/components/ui/Input';
 import { useDisclosure } from '@/lib/hooks/use-disclosure';
-import type { TranslatableError } from '@/types/error.types';
+import { useCredentialChange } from '@/modules/settings/api/use-credential-change';
 import { arktypeResolver } from '@hookform/resolvers/arktype';
 import { useMutation } from '@tanstack/react-query';
 import { type } from 'arktype';
 import { useId } from 'react';
 import { useForm } from 'react-hook-form';
-import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 
 type Props = {
@@ -28,15 +27,10 @@ export const ChangeUsernameForm = ({ username }: Props) => {
   const formId = useId();
   type FormValues = typeof schema.infer;
 
+  const credentialChange = useCredentialChange(t('SETTINGS_SECURITY_CHANGE_USERNAME_SUCCESS'));
   const changeUsername = useMutation({
     ...changeUsernameMutation(),
-    onSuccess: () => {
-      toast.success(t('SETTINGS_SECURITY_CHANGE_USERNAME_SUCCESS'));
-      changeUsernameDisclosure.close();
-    },
-    onError: (e: TranslatableError) => {
-      toast.error(t(e.message, e.intlParams));
-    },
+    ...credentialChange,
   });
 
   const { register, handleSubmit, formState } = useForm<FormValues>({

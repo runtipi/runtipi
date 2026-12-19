@@ -1,12 +1,11 @@
 import { changePasswordMutation } from '@/api-client/@tanstack/react-query.gen';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import type { TranslatableError } from '@/types/error.types';
+import { useCredentialChange } from '@/modules/settings/api/use-credential-change';
 import { arktypeResolver } from '@hookform/resolvers/arktype';
 import { useMutation } from '@tanstack/react-query';
 import { type } from 'arktype';
 import { useForm } from 'react-hook-form';
-import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 
 export const ChangePasswordForm = () => {
@@ -27,14 +26,10 @@ export const ChangePasswordForm = () => {
 
   type FormValues = typeof schema.infer;
 
+  const credentialChange = useCredentialChange(t('SETTINGS_SECURITY_PASSWORD_CHANGE_SUCCESS'));
   const changePassword = useMutation({
     ...changePasswordMutation(),
-    onError: (e: TranslatableError) => {
-      toast.error(t(e.message, e.intlParams));
-    },
-    onSuccess: () => {
-      toast.success(t('SETTINGS_SECURITY_PASSWORD_CHANGE_SUCCESS'));
-    },
+    ...credentialChange,
   });
 
   const {
