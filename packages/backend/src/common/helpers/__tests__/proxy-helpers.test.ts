@@ -48,5 +48,52 @@ it('uses the socket peer until Traefik is available and refreshes its address', 
 
   resolve.mockResolvedValue(['192.0.2.10']);
   vi.advanceTimersByTime(30_000);
+  await client('198.51.100.1');
   expect(await client('198.51.100.1')).toBe(direct.body.ip);
+});
+
+it('refreshes in the background and expires the last known addresses after repeated failures', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const direct = await request(app.getHttpServer()).get('/');
+  const address = '198.51.100.1';
+  expect(await client(address)).toBe(address);
+
+  let fail!: (error: Error) => void;
+  resolve.mockImplementationOnce(
+    () =>
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+  );
+  vi.advanceTimersByTime(30_000);
+  expect(await client(address)).toBe(address);
+  expect(await client(address)).toBe(address);
+  expect(resolve).toHaveBeenCalledTimes(2);
+
+  fail(new Error('temporary failure'));
+  expect(await client(address)).toBe(address);
+  resolve.mockRejectedValue(new Error('still unavailable'));
+  vi.advanceTimersByTime(4_000);
+  expect(await client(address)).toBe(address);
+  vi.advanceTimersByTime(1_000);
+  expect(await client(address)).toBe(direct.body.ip);
+});
+
+it('bounds initial discovery and ignores late results after a successful retry', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const direct = await request(app.getHttpServer()).get('/');
+  let finish!: (addresses: string[]) => void;
+  resolve.mockImplementationOnce(
+    () =>
+      new Promise((accept) => {
+        finish = accept;
+      }),
+  );
+
+  const address = '198.51.100.1';
+  expect(await client(address)).toBe(direct.body.ip);
+  vi.advanceTimersByTime(1_000);
+  expect(await client(address)).toBe(address);
+  finish(['192.0.2.10']);
+  expect(await client(address)).toBe(address);
 });
