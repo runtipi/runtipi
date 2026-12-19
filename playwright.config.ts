@@ -1,4 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
+import dotenv from 'dotenv';
+
+dotenv.config({ path: ['.env', '.env.e2e'], quiet: true });
 
 /**
  * See https://playwright.dev/docs/test-configuration.
