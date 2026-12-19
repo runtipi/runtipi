@@ -18,7 +18,7 @@ export const ThemeProvider = (props: Props) => {
 
   useEffect(() => {
     if (themeBase) {
-      document.body.dataset.bsThemeBase = themeBase;
+      document.documentElement.dataset.bsThemeBase = themeBase;
     }
 
     if (themeColor) {

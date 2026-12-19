@@ -17,7 +17,7 @@ beforeAll(async () => {
       ...config.build,
       write: false,
       sourcemap: false,
-      rolldownOptions: { input: import.meta.dirname + '/../app.css' },
+      rolldownOptions: { input: [import.meta.dirname + '/../app.css', import.meta.dirname + '/../components/ui/Switch/Switch.css'] },
     },
   });
 
@@ -35,6 +35,47 @@ afterAll(async () => {
 }, 20000);
 
 for (const theme of ['light', 'dark']) {
+  test(`base palettes and checked switches follow the ${theme} theme`, async () => {
+    const page = await browser.newPage({ reducedMotion: 'reduce' });
+
+    try {
+      await page.setContent(`
+        <html data-bs-theme-base="slate">
+          <body data-bs-theme="${theme}" data-bs-theme-primary="green">
+            <label class="form-switch">
+              <button class="form-check-input switch-root" role="switch" data-state="checked"></button>
+            </label>
+            <span style="background-color: var(--tblr-primary)"></span>
+          </body>
+        </html>
+      `);
+      await page.addStyleTag({ content: stylesheet });
+
+      const background = (selector: string) => page.locator(selector).evaluate((element) => getComputedStyle(element).backgroundColor);
+      const slate = await background('body');
+      await page.evaluate(() => {
+        document.documentElement.dataset.bsThemeBase = 'stone';
+      });
+      expect(await background('body')).not.toBe(slate);
+
+      const primary = await background('span');
+      const toggle = page.getByRole('switch');
+      expect(await background('button')).toBe(primary);
+      await toggle.hover();
+      expect(await background('button')).toBe(primary);
+      await page.mouse.move(0, 0);
+      await toggle.focus();
+      expect(await background('button')).toBe(primary);
+      await toggle.blur();
+      expect(await background('button')).toBe(primary);
+
+      await toggle.evaluate((button) => button.setAttribute('data-state', 'unchecked'));
+      expect(await background('button')).not.toBe(primary);
+    } finally {
+      await page.close();
+    }
+  });
+
   test(`production styles keep the dark header readable on a ${theme} page`, async () => {
     const page = await browser.newPage({ reducedMotion: 'reduce' });
 
