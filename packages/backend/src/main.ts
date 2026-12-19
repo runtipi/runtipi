@@ -11,6 +11,8 @@ import { AppModule } from './app.module';
 import { AppService } from './app.service';
 import { APP_DIR } from './common/constants';
 import { generateSystemEnvFile } from './common/helpers/env-helpers';
+import { configureProxyTrust } from './common/helpers/proxy-helpers';
+import { ConfigurationService } from './core/config/configuration.service';
 
 async function setupSwagger(app: INestApplication) {
   const { NODE_ENV } = process.env;
@@ -46,7 +48,7 @@ async function bootstrap() {
   const appService = app.get(AppService);
   await appService.bootstrap();
 
-  app.set('trust proxy', true);
+  configureProxyTrust(app, app.get(ConfigurationService).get('traefik').trustedProxyIps);
   app.setGlobalPrefix('/api');
   app.useGlobalPipes(new ValidationPipe());
   app.enableCors();
