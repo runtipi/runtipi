@@ -13,7 +13,7 @@ jobs:
   integration-tests:
     strategy:
       matrix:
-        postgres: [14, 18]
+        postgres: ['14.25', 18]
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -28,7 +28,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       rabbitmq:
-        image: rabbitmq:4-alpine
+        image: rabbitmq:4.4.2-alpine
         ports:
           - 5672:5672
         options: >-
