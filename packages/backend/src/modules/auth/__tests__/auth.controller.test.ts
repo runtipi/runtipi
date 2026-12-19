@@ -133,6 +133,19 @@ describe('AuthController', () => {
     expect(response.headers['set-cookie']).toContainEqual(expect.stringContaining(`${SESSION_COOKIE_NAME}=;`));
   });
 
+  it('preserves an active login and its app access when another browser logs out with an invalid cookie', async () => {
+    const appSessionId = store.createForwardAuthSession(sessionId);
+    const grantId = store.sessions.createForwardAuthGrant(sessionId, 'pending.example.com')!;
+
+    const response = await request(app.getHttpServer()).post('/auth/logout').set('Cookie', `${SESSION_COOKIE_NAME}=%25`);
+
+    expect(response.status).toBe(204);
+    expect(response.headers['set-cookie']).toContainEqual(expect.stringContaining(`${SESSION_COOKIE_NAME}=;`));
+    expect(store.sessions.getSessionUserId(sessionId)).toBe(cliUser.id);
+    expect(store.sessions.getForwardAuthSession(appSessionId, 'app.example.com')?.userId).toBe(cliUser.id);
+    expect(store.sessions.consumeForwardAuthGrant(grantId, 'pending.example.com')).toBeDefined();
+  });
+
   it('completes logout when the browser no longer has a session cookie', async () => {
     const response = await request(app.getHttpServer()).post('/auth/logout');
 
