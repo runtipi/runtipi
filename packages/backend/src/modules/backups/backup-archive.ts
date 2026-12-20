@@ -7,6 +7,18 @@ import type { LoggerService } from '@/core/logger/logger.service';
 
 export const migrationMetadataFilename = 'runtipi-migrations.json';
 
+type HardLinkGroup = {
+  source: string;
+  count: bigint;
+  ctimeNs: bigint;
+  destinations: Map<string, string>;
+};
+
+type BackupWalk = {
+  filter?: fs.CopyOptions['filter'];
+  links: Map<string, HardLinkGroup>;
+};
+
 export class BackupArchive {
   constructor(
     private readonly filesystem: FilesystemService,
@@ -167,13 +179,77 @@ export class BackupArchive {
     }
   }
 
-  private async copySourceToQuarantine(source: string, destination: string, filter?: fs.CopyOptions['filter'], filterSource = source): Promise<void> {
-    if (process.platform !== 'linux') {
-      await this.copySourceToQuarantineOutsideLinux(source, destination, filter, filterSource);
+  private async copySourceToQuarantine(source: string, destination: string, filter?: fs.CopyOptions['filter']) {
+    const walk: BackupWalk = { filter, links: new Map() };
+    await this.copyEntry(source, destination, source, walk);
+
+    for (const group of walk.links.values()) {
+      if (BigInt(group.destinations.size) !== group.count) {
+        throw new Error(`Backup contains unsupported file types: hard link outside backup selection at ${group.source}`);
+      }
+    }
+  }
+
+  private skipSpecialFile(entry: fs.Dirent | fs.BigIntStats, source: string) {
+    if (entry.isSocket() || entry.isFIFO()) {
+      this.logger.warn(`Skipping ${entry.isSocket() ? 'socket' : 'named pipe'} during backup: ${source}`);
+      return true;
+    }
+
+    if (entry.isBlockDevice() || entry.isCharacterDevice()) {
+      const type = entry.isBlockDevice() ? 'block device' : 'character device';
+      throw new Error(`Backup contains unsupported file types: ${type} at ${source}`);
+    }
+
+    return false;
+  }
+
+  private async copyRegularFile(source: string, destination: string, original: string, stats: fs.BigIntStats, walk: BackupWalk, handlePath?: string) {
+    if (stats.nlink === 1n) {
+      await this.copyFileFromHandle(handlePath ?? source, destination);
       return;
     }
 
-    if (filter && !(await filter(filterSource, destination))) {
+    // Count directory entries, not paths: a bind mount can expose the same entry twice.
+    const parent = await fs.promises.stat(path.dirname(source), { bigint: true });
+    const entry = `${parent.dev}:${parent.ino}:${path.basename(original)}`;
+    const key = `${stats.dev}:${stats.ino}`;
+    let group = walk.links.get(key);
+    if (!group) {
+      group = { source: original, count: stats.nlink, ctimeNs: stats.ctimeNs, destinations: new Map() };
+      walk.links.set(key, group);
+    }
+
+    if (stats.nlink !== group.count || stats.ctimeNs !== group.ctimeNs || group.destinations.has(entry)) {
+      throw new Error(`Backup contains unsupported file types: inconsistent hard link at ${original}`);
+    }
+
+    group.destinations.set(entry, destination);
+    if (BigInt(group.destinations.size) !== group.count) {
+      return;
+    }
+
+    // Only read from the current source once every link is accounted for.
+    await this.copyFileFromHandle(handlePath ?? source, destination);
+    for (const target of group.destinations.values()) {
+      if (target !== destination) {
+        await fs.promises.copyFile(destination, target);
+      }
+    }
+  }
+
+  private async copyEntry(source: string, destination: string, original: string, walk: BackupWalk, entry?: fs.Dirent): Promise<void> {
+    if (walk.filter && !(await walk.filter(original, destination))) {
+      return;
+    }
+
+    if (process.platform !== 'linux') {
+      await this.copySourceToQuarantineOutsideLinux(source, destination, walk);
+      return;
+    }
+
+    // Linux cannot open Unix sockets and opening devices can have side effects.
+    if (entry && this.skipSpecialFile(entry, original)) {
       return;
     }
 
@@ -193,29 +269,30 @@ export class BackupArchive {
     }
 
     try {
-      const stats = await sourceHandle.stat();
+      const stats = await sourceHandle.stat({ bigint: true });
       const sourceHandlePath = `/proc/self/fd/${sourceHandle.fd}`;
 
       if (stats.isFile()) {
-        if (stats.nlink > 1) {
-          throw new Error('Backup contains unsupported file types');
-        }
-
-        await this.copyFileFromHandle(sourceHandlePath, destination);
+        await this.copyRegularFile(source, destination, original, stats, walk, sourceHandlePath);
         return;
       }
+
       if (!stats.isDirectory()) {
-        throw new Error('Backup contains unsupported file types');
+        if (this.skipSpecialFile(stats, original)) {
+          return;
+        }
+        throw new Error(`Backup contains unsupported file types: special file at ${original}`);
       }
 
       await fs.promises.mkdir(destination, { recursive: true });
       const directory = await fs.promises.opendir(sourceHandlePath);
       for await (const entry of directory) {
-        await this.copySourceToQuarantine(
+        await this.copyEntry(
           path.join(sourceHandlePath, entry.name),
           path.join(destination, entry.name),
-          filter,
-          path.join(filterSource, entry.name),
+          path.join(original, entry.name),
+          walk,
+          entry,
         );
       }
     } finally {
@@ -263,17 +340,8 @@ export class BackupArchive {
     await fs.promises.copyFile(sourceHandlePath, destination);
   }
 
-  private async copySourceToQuarantineOutsideLinux(
-    source: string,
-    destination: string,
-    filter?: fs.CopyOptions['filter'],
-    filterSource = source,
-  ): Promise<void> {
-    if (filter && !(await filter(filterSource, destination))) {
-      return;
-    }
-
-    const stats = await fs.promises.lstat(source);
+  private async copySourceToQuarantineOutsideLinux(source: string, destination: string, walk: BackupWalk) {
+    const stats = await fs.promises.lstat(source, { bigint: true });
     if (stats.isSymbolicLink()) {
       await fs.promises.mkdir(path.dirname(destination), { recursive: true });
       await fs.promises.symlink(await fs.promises.readlink(source), destination);
@@ -281,26 +349,21 @@ export class BackupArchive {
     }
 
     if (stats.isFile()) {
-      if (stats.nlink > 1) {
-        throw new Error('Backup contains unsupported file types');
-      }
-
-      await fs.promises.mkdir(path.dirname(destination), { recursive: true });
-      await fs.promises.copyFile(source, destination);
+      await this.copyRegularFile(source, destination, source, stats, walk);
       return;
     }
 
+    if (this.skipSpecialFile(stats, source)) {
+      return;
+    }
     if (!stats.isDirectory()) {
-      throw new Error('Backup contains unsupported file types');
+      throw new Error(`Backup contains unsupported file types: special file at ${source}`);
     }
 
     await fs.promises.mkdir(destination, { recursive: true });
-    const entries = await fs.promises.readdir(source);
-    for (const entry of entries) {
-      const entrySource = path.join(source, entry);
-      const entryDestination = path.join(destination, entry);
-      const entryFilterSource = path.join(filterSource, entry);
-      await this.copySourceToQuarantineOutsideLinux(entrySource, entryDestination, filter, entryFilterSource);
+    for (const entry of await fs.promises.readdir(source)) {
+      const child = path.join(source, entry);
+      await this.copyEntry(child, path.join(destination, entry), child, walk);
     }
   }
 }

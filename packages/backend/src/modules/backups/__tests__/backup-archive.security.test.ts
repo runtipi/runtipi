@@ -204,7 +204,7 @@ describe('BackupManager backup source validation', () => {
     const sourceHandle = {
       close: vi.fn().mockResolvedValue(undefined),
       fd: 1,
-      stat: vi.fn().mockResolvedValue({ isDirectory: () => false, isFile: () => true, nlink: 2 }),
+      stat: vi.fn().mockResolvedValue({ isDirectory: () => false, isFile: () => true, nlink: 2n }),
     } as unknown as fs.promises.FileHandle;
     const open = vi.spyOn(fs.promises, 'open').mockResolvedValue(sourceHandle);
     const copyFileFromHandle = vi.spyOn(manager as unknown as { copyFileFromHandle: () => Promise<void> }, 'copyFileFromHandle');
@@ -232,16 +232,15 @@ describe('BackupManager backup source validation', () => {
     const externalLink = path.join(rootDir, 'external.txt');
     const logger = createLogger();
     const manager = new BackupArchive(new FilesystemService(logger), logger);
-    const copySourceToQuarantineOutsideLinux = (
-      manager as unknown as { copySourceToQuarantineOutsideLinux: (source: string, destination: string) => Promise<void> }
-    ).copySourceToQuarantineOutsideLinux.bind(manager);
     const copyFile = vi.spyOn(fs.promises, 'copyFile');
 
     try {
       await fs.promises.writeFile(source, 'source');
       await fs.promises.link(source, externalLink);
 
-      await expect(copySourceToQuarantineOutsideLinux(source, destination)).rejects.toThrow('Backup contains unsupported file types');
+      await expect(manager.stageBackupDirectory(source, destination, 'app data')).rejects.toMatchObject({
+        cause: expect.objectContaining({ message: expect.stringContaining(`hard link outside backup selection at ${source}`) }),
+      });
 
       expect(copyFile).not.toHaveBeenCalled();
       await expect(fs.promises.access(destination)).rejects.toMatchObject({ code: 'ENOENT' });
