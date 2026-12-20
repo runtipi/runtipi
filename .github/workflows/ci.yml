@@ -22,7 +22,7 @@ jobs:
       - name: Install Node.js 26
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: '26.15.0'
+          node-version: '26.15.1'
 
       - name: Install dependencies
         uses: './.github/actions/install-dependencies'
@@ -39,7 +39,7 @@ jobs:
       - name: Install Node.js 22
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: '22.24.0'
+          node-version: '26.15.1'
 
       - name: Run tests on Node.js 22
         run: bun run test --force
