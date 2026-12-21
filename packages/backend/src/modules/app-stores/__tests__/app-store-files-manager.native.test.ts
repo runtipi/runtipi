@@ -76,3 +76,21 @@ test.each(['file', 'directory', 'symlink', 'dangling symlink'])('skips a reserve
   expect((await fs.promises.lstat(path.join(appInstalledDir, 'docker-compose.generated.yml'))).isFile()).toBe(true);
   await expect(fs.promises.readFile(path.join(appInstalledDir, 'docker-compose.generated.yml'), 'utf8')).resolves.toBe('services: {}\n');
 });
+
+test('returns the raw source Compose YAML', async () => {
+  const { storeFiles, appUrn, appRepoDir } = await setup();
+  const source = `x-runtipi:
+  schema_version: 2
+services:
+  app: &app
+    image: example:latest
+  worker:
+    <<: *app
+`;
+  await fs.promises.writeFile(path.join(appRepoDir, 'docker-compose.yml'), source);
+
+  const result = await storeFiles.getSourceDockerComposeYaml(appUrn);
+
+  expect(result.raw).toBe(source);
+  expect(result.content).toMatchObject({ services: { worker: { image: 'example:latest' } } });
+});

@@ -111,7 +111,8 @@ export class AppStoreFilesManager {
     }
 
     if (content && typeof content === 'object' && 'x-runtipi' in content) {
-      return { path: appYamlPath, content };
+      const raw = await this.filesystem.readTextFile(appYamlPath);
+      return { path: appYamlPath, content, raw };
     }
 
     // Fallback to legacy docker-compose.json
@@ -125,7 +126,7 @@ export class AppStoreFilesManager {
       this.logger.error(`Error getting docker-compose.json for app ${appUrn} from repo ${this.storeConfig.slug}:`, error);
     }
 
-    return { path: dockerComposePath, content: convertLegacyToYaml(content) };
+    return { path: dockerComposePath, content: convertLegacyToYaml(content), raw: null };
   }
 
   /**

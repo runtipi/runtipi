@@ -29,3 +29,25 @@ test('removes the created temporary directory when it is not private', async () 
   await expect(filesystem.createTempDirectory('/tmp/runtipi-')).rejects.toThrow('not private');
   expect(removeDirectory).toHaveBeenCalledWith(directory);
 });
+
+test('resolves YAML merge keys when reading a compose file', async () => {
+  const logger = { error: vi.fn(), debug: vi.fn() } as never;
+  const filesystem = new FilesystemService(logger);
+  const source = `services:
+  app: &app
+    image: example:latest
+  worker:
+    <<: *app
+    command: run
+`;
+  vi.spyOn(fs.promises, 'readFile').mockResolvedValue(source);
+
+  const result = await filesystem.readYamlFile('/tmp/runtipi-merge.yml');
+
+  expect(result).toEqual({
+    services: {
+      app: { image: 'example:latest' },
+      worker: { image: 'example:latest', command: 'run' },
+    },
+  });
+});

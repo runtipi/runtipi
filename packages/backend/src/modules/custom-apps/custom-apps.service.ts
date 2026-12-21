@@ -6,7 +6,14 @@ import { FilesystemService } from '@/core/filesystem/filesystem.service';
 import { LoggerService } from '@/core/logger/logger.service';
 import { getFrontmatter } from '@/utils/frontmatter/frontmatter';
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { frontmatterSchema, type AppInfo } from '@runtipi/common/schemas';
+import {
+  alignComposeToOriginal,
+  frontmatterSchema,
+  hasYamlExtensions,
+  parseComposeYaml,
+  patchComposeYaml,
+  type AppInfo,
+} from '@runtipi/common/schemas';
 import type { AppUrn } from '@runtipi/common/types';
 import { type } from 'arktype';
 import path from 'node:path';
@@ -117,7 +124,19 @@ export class CustomAppService {
 
   private async writeDockerComposeConfig(appUrn: AppUrn, config: CreateCustomAppDto['config']): Promise<void> {
     const { composePath } = this.getCustomAppPaths(appUrn);
-    const configContent = yaml.stringify(config, { nullStr: '' });
+    const stringifiedConfig = yaml.stringify(config, { nullStr: '' });
+    let configContent = stringifiedConfig;
+
+    try {
+      const existingContent = await this.filesystem.readTextFile(composePath);
+      if (existingContent && hasYamlExtensions(existingContent)) {
+        const alignedConfig = alignComposeToOriginal(parseComposeYaml(existingContent), config);
+        configContent = patchComposeYaml(existingContent, alignedConfig);
+      }
+    } catch (error) {
+      this.logger.warn(`Failed to preserve YAML extensions for custom app ${appUrn}; writing the resolved config instead:`, error);
+      configContent = stringifiedConfig;
+    }
 
     const ok = await this.filesystem.writeTextFile(composePath, configContent);
     if (!ok) {

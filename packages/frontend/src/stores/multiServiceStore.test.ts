@@ -57,4 +57,58 @@ volumes:
   dockhand_data:
 `);
   });
+
+  it('merges YAML anchors and preserves top-level extension blocks', () => {
+    const compose = parse(
+      `x-db-env: &db_env
+  POSTGRES_USER: app_user
+  POSTGRES_DB: app_db
+x-runtipi:
+  schema_version: 2
+services:
+  web: &app
+    image: app:latest
+    environment:
+      <<: *db_env
+      DB_HOST: db
+    x-runtipi:
+      is_main: true
+      internal_port: 3000
+  worker:
+    <<: *app
+    command: worker --queue default
+    x-runtipi:
+      is_main: false
+  db:
+    image: postgres:14
+    environment: *db_env
+`,
+      { merge: true },
+    );
+
+    useMultiServiceStore.getState().updateFromYaml(compose);
+
+    const { services, composeExtras, error } = useMultiServiceStore.getState();
+    const worker = services.find((service) => service.name === 'worker');
+
+    expect(error).toBe('');
+    expect(worker).toMatchObject({
+      image: 'app:latest',
+      command: 'worker --queue default',
+    });
+    expect(worker?.environment).toHaveLength(3);
+    expect(worker?.environment).toEqual(
+      expect.arrayContaining([
+        { key: 'POSTGRES_USER', value: 'app_user' },
+        { key: 'POSTGRES_DB', value: 'app_db' },
+        { key: 'DB_HOST', value: 'db' },
+      ]),
+    );
+    expect(composeExtras).toMatchObject({
+      'x-db-env': {
+        POSTGRES_USER: 'app_user',
+        POSTGRES_DB: 'app_db',
+      },
+    });
+  });
 });

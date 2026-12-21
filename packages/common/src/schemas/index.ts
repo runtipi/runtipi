@@ -1,5 +1,6 @@
 import { dynamicComposeSchema, serviceSchema, MIN_SCHEMA_VERSION, CURRENT_SCHEMA_VERSION } from './dynamic-compose.js';
 import { parseComposeJson, convertLegacyToYaml, convertYamlToLegacy } from './utils/convert-legacy-schema.js';
+import { alignComposeToOriginal, hasYamlExtensions, parseComposeYaml, patchComposeYaml } from './utils/compose-yaml-document.js';
 import type { DependsOn, DynamicCompose, Service, ServiceInput } from './dynamic-compose.js';
 import { dynamicComposeSchemaArk, serviceSchemaArk } from './dynamic-compose-ark.js';
 import {
@@ -18,6 +19,10 @@ import { appJobSchema, type AppJob } from './app-job.js';
 
 export {
   parseComposeJson,
+  parseComposeYaml,
+  hasYamlExtensions,
+  patchComposeYaml,
+  alignComposeToOriginal,
   convertLegacyToYaml,
   convertYamlToLegacy,
   dynamicComposeSchema,
