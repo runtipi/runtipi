@@ -79,4 +79,37 @@ describe('ComposeEditor', () => {
     expect(roundTripYamlEditor.value).toContain('volumes:');
     expect(roundTripYamlEditor.value).toContain('  app_data:');
   });
+
+  it('validates YAML merge keys and aliases', () => {
+    const onChange = vi.fn();
+    render(<ComposeEditor onChange={onChange} />);
+
+    const yamlEditor = screen.getByRole('textbox', { name: 'compose-editor' }) as HTMLTextAreaElement;
+    const value = `x-db-env: &db_env
+  POSTGRES_USER: app_user
+  POSTGRES_DB: app_db
+x-runtipi:
+  schema_version: 2
+services:
+  web: &app
+    image: app:latest
+    environment:
+      <<: *db_env
+      DB_HOST: db
+    x-runtipi:
+      is_main: true
+      internal_port: 3000
+  worker:
+    <<: *app
+    command: worker --queue default
+    x-runtipi:
+      is_main: false
+  db:
+    image: postgres:14
+    environment: *db_env
+`;
+    fireEvent.change(yamlEditor, { target: { value } });
+
+    expect(onChange).toHaveBeenLastCalledWith(value, 'yaml', undefined);
+  });
 });

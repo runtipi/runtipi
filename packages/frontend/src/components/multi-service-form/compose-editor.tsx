@@ -63,7 +63,7 @@ export const ComposeEditor = ({ onChange, initialFormat = 'yaml' }: Props) => {
         }
 
         if (currentFormat === 'yaml') {
-          const editorObj = deepClean(parse(currentVal));
+          const editorObj = deepClean(parse(currentVal, { merge: true }));
           const storeYaml = getCanonicalStoreYamlObject();
           const isDirty = JSON.stringify(editorObj) !== JSON.stringify(storeYaml);
 
@@ -90,7 +90,7 @@ export const ComposeEditor = ({ onChange, initialFormat = 'yaml' }: Props) => {
       if (newValue) {
         try {
           if (currentFormat === 'yaml') {
-            const parsedValue = parse(newValue);
+            const parsedValue = parse(newValue, { merge: true });
             const res = dynamicComposeSchemaYaml(parsedValue);
 
             if (res instanceof type.errors) {
@@ -166,7 +166,7 @@ export const ComposeEditor = ({ onChange, initialFormat = 'yaml' }: Props) => {
 
     try {
       if (newFormat === 'json') {
-        const parsedYaml = parse(yamlValue);
+        const parsedYaml = parse(yamlValue, { merge: true });
         const legacy = convertYamlToLegacy(parsedYaml);
         const { schemaVersion: _, ...rest } = legacy;
         const newJson = JSON.stringify(rest, null, 2);
@@ -177,7 +177,7 @@ export const ComposeEditor = ({ onChange, initialFormat = 'yaml' }: Props) => {
       } else {
         const parsedJson = JSON.parse(jsonValue);
         const legacyInput = { ...parsedJson, schemaVersion: 2 };
-        const parsedYaml = parse(yamlValue) as Record<string, unknown>;
+        const parsedYaml = parse(yamlValue, { merge: true }) as Record<string, unknown>;
         const yamlExtras = Object.fromEntries(Object.entries(parsedYaml).filter(([key]) => key !== 'services' && key !== 'x-runtipi'));
         const yamlObj = { ...convertLegacyToYaml(legacyInput), ...yamlExtras };
         const newYaml = stringify(yamlObj, { nullStr: '' });

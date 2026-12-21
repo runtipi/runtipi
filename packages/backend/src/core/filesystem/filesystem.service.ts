@@ -60,7 +60,7 @@ export class FilesystemService {
   async readYamlFile<T extends object>(filePath: string, schema?: (data: unknown) => T | type.errors): Promise<T | null> {
     try {
       const fileContent = await fs.promises.readFile(this.getSafeFilePath(filePath), 'utf8');
-      const parsedContent = yaml.parse(fileContent);
+      const parsedContent = yaml.parse(fileContent, { merge: true });
 
       if (schema) {
         const validatedContent = schema(parsedContent);
