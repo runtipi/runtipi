@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { EOL } from 'node:os';
 import { afterEach, expect, test, vi } from 'vitest';
 import { FilesystemService } from '../filesystem.service';
 
@@ -50,4 +51,18 @@ test('resolves YAML merge keys when reading a compose file', async () => {
       worker: { image: 'example:latest', command: 'run' },
     },
   });
+});
+
+test('controls EOL appending for text writes', async () => {
+  const logger = { error: vi.fn() } as never;
+  const filesystem = new FilesystemService(logger);
+  const source = 'services: {}';
+  vi.spyOn(fs.promises, 'mkdir').mockResolvedValue(undefined);
+  const writeFile = vi.spyOn(fs.promises, 'writeFile').mockResolvedValue(undefined);
+
+  await filesystem.writeTextFile('/tmp/runtipi-default.yml', source);
+  await filesystem.writeTextFile('/tmp/runtipi-raw.yml', source, { appendEol: false });
+
+  expect(writeFile).toHaveBeenNthCalledWith(1, '/tmp/runtipi-default.yml', `${source}${EOL}`, 'utf8');
+  expect(writeFile).toHaveBeenNthCalledWith(2, '/tmp/runtipi-raw.yml', source, 'utf8');
 });

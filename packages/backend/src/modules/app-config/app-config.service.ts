@@ -69,7 +69,7 @@ export class AppConfigService {
     const configPath = this.getConfigPath(appUrn);
 
     try {
-      const ok = await this.filesystem.writeTextFile(configPath, content);
+      const ok = await this.filesystem.writeTextFile(configPath, content, { appendEol: false });
       if (!ok) {
         throw new Error(`Failed to write config at ${configPath}`);
       }
@@ -83,11 +83,11 @@ export class AppConfigService {
 
   async getAppConfig(appUrn: AppUrn) {
     try {
-      const { content } = await this.appFilesManager.getSourceDockerComposeYaml(appUrn);
+      const { content, raw } = await this.appFilesManager.getSourceDockerComposeYaml(appUrn);
       if (!content) {
         return null;
       }
-      return JSON.stringify(content, null, 2);
+      return raw ?? JSON.stringify(content, null, 2);
     } catch (error) {
       this.logger.error(`Failed to get config for ${appUrn}:`, error);
       return null;

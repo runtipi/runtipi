@@ -111,4 +111,26 @@ services:
       },
     });
   });
+
+  it('stores source YAML on successful updates and clears it on reset', () => {
+    const source = `x-runtipi:
+  schema_version: 2
+services:
+  web:
+    image: app:latest
+    x-runtipi:
+      is_main: true
+      internal_port: 3000
+`;
+
+    useMultiServiceStore.getState().updateFromYaml(parse(source, { merge: true }), source);
+    expect(useMultiServiceStore.getState().sourceYaml).toBe(source);
+
+    useMultiServiceStore.getState().updateFromYaml(parse(source, { merge: true }));
+    expect(useMultiServiceStore.getState().sourceYaml).toBeNull();
+
+    useMultiServiceStore.getState().setSourceYaml(source);
+    useMultiServiceStore.getState().resetToDefaults();
+    expect(useMultiServiceStore.getState().sourceYaml).toBeNull();
+  });
 });

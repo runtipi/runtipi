@@ -2,8 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { redirect, useNavigate, useParams } from 'react-router';
 import { useMutation } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { convertLegacyToYaml, convertYamlToLegacy } from '@runtipi/common/schemas';
-import * as yaml from 'yaml';
+import { convertLegacyToYaml, convertYamlToLegacy, hasYamlExtensions, parseComposeYaml } from '@runtipi/common/schemas';
 import { getEditableAppConfig } from '@/api-client';
 import { updateEditableAppConfigMutation } from '@/api-client/@tanstack/react-query.gen';
 import { MultiServiceForm } from '@/components/multi-service-form/multi-service-form';
@@ -11,6 +10,7 @@ import { Input } from '@/components/ui/Input/Input';
 import type { TranslatableError } from '@/types/error.types';
 import { useEffect, useId, useState } from 'react';
 import { useMultiServiceStore } from '@/stores/multiServiceStore';
+import { buildComposeSource } from '@/utils/compose-source';
 import type { Route } from './+types/app-edit-page';
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
@@ -37,7 +37,7 @@ export default function AppEditPage({ loaderData }: Route.ComponentProps) {
   const navigate = useNavigate();
   const [ready, setReady] = useState(false);
   const params = useParams<{ appId: string; storeId: string }>();
-  const { composeExtras, setComposeExtras, setServices } = useMultiServiceStore();
+  const { composeExtras, setComposeExtras, setServices, sourceYaml, setSourceYaml } = useMultiServiceStore();
   const id = useId();
 
   const appName = params.appId ?? '';
@@ -47,7 +47,7 @@ export default function AppEditPage({ loaderData }: Route.ComponentProps) {
   useEffect(() => {
     if (loaderData?.config) {
       try {
-        const yamlConfig = JSON.parse(loaderData.config) as Record<string, unknown>;
+        const yamlConfig = parseComposeYaml(loaderData.config) as Record<string, unknown>;
         const parsed = convertYamlToLegacy(yamlConfig);
         const servicesWithId = parsed.services.map((service) => ({
           _id: id + Math.random().toString(36).substring(2, 9),
@@ -55,13 +55,14 @@ export default function AppEditPage({ loaderData }: Route.ComponentProps) {
         }));
         setComposeExtras(Object.fromEntries(Object.entries(yamlConfig).filter(([key]) => key !== 'services' && key !== 'x-runtipi')));
         setServices(servicesWithId);
+        setSourceYaml(hasYamlExtensions(loaderData.config) ? loaderData.config : null);
         setReady(true);
       } catch (_e) {
         toast.error(t('APP_CONFIG_PARSE_ERROR'));
         navigate('/apps');
       }
     }
-  }, [loaderData, setComposeExtras, setServices, id, navigate, t]);
+  }, [loaderData, setComposeExtras, setServices, setSourceYaml, id, navigate, t]);
 
   const updateApp = useMutation({
     ...updateEditableAppConfigMutation(),
@@ -75,7 +76,8 @@ export default function AppEditPage({ loaderData }: Route.ComponentProps) {
   });
 
   const onSubmit = (data: ReturnType<typeof convertYamlToLegacy>) => {
-    updateApp.mutate({ path: { urn }, body: { config: yaml.stringify({ ...convertLegacyToYaml(data), ...composeExtras }, { nullStr: '' }) } });
+    const resolved = { ...convertLegacyToYaml(data), ...composeExtras };
+    updateApp.mutate({ path: { urn }, body: { config: buildComposeSource(sourceYaml, resolved) } });
   };
 
   if (!ready) {

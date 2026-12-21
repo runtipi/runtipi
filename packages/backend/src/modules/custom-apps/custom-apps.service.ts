@@ -56,7 +56,7 @@ export class CustomAppService {
       throw new TranslatableError('SERVER_ERROR_NOT_ALLOWED_IN_DEMO');
     }
 
-    const { name, config } = dto;
+    const { name, config, rawConfig } = dto;
 
     const appUrn = createAppUrn(name, APPS_FOLDER);
 
@@ -67,7 +67,7 @@ export class CustomAppService {
 
     try {
       await this.createAppDirectories(appUrn);
-      await this.writeDockerComposeConfig(appUrn, config);
+      await this.writeDockerComposeConfig(appUrn, config, rawConfig);
       await this.createAppInfo(appUrn, name, config);
 
       await this.appsRepository.createApp({
@@ -94,7 +94,7 @@ export class CustomAppService {
     }
   }
 
-  async updateCustomApp(appUrn: AppUrn, config: UpdateCustomAppDto['config']) {
+  async updateCustomApp(appUrn: AppUrn, config: UpdateCustomAppDto['config'], rawConfig?: string) {
     if (this.configService.get('demoMode')) {
       throw new TranslatableError('SERVER_ERROR_NOT_ALLOWED_IN_DEMO');
     }
@@ -105,7 +105,7 @@ export class CustomAppService {
     }
 
     try {
-      await this.writeDockerComposeConfig(appUrn, config);
+      await this.writeDockerComposeConfig(appUrn, config, rawConfig);
       this.logger.info(`Custom app ${appUrn} updated successfully`);
     } catch (error) {
       this.logger.error(`Failed to update custom app ${appUrn}:`, error);
@@ -122,20 +122,34 @@ export class CustomAppService {
     }
   }
 
-  private async writeDockerComposeConfig(appUrn: AppUrn, config: CreateCustomAppDto['config']): Promise<void> {
+  private async writeDockerComposeConfig(appUrn: AppUrn, config: CreateCustomAppDto['config'], rawConfig?: string): Promise<void> {
     const { composePath } = this.getCustomAppPaths(appUrn);
     const stringifiedConfig = yaml.stringify(config, { nullStr: '' });
     let configContent = stringifiedConfig;
+    let rawConfigApplied = false;
 
-    try {
-      const existingContent = await this.filesystem.readTextFile(composePath);
-      if (existingContent && hasYamlExtensions(existingContent)) {
-        const alignedConfig = alignComposeToOriginal(parseComposeYaml(existingContent), config);
-        configContent = patchComposeYaml(existingContent, alignedConfig);
+    if (rawConfig !== undefined) {
+      try {
+        const parsedRawConfig = parseComposeYaml(rawConfig);
+        const alignedConfig = alignComposeToOriginal(parsedRawConfig, config);
+        configContent = patchComposeYaml(rawConfig, alignedConfig);
+        rawConfigApplied = true;
+      } catch (error) {
+        this.logger.warn(`Failed to apply raw YAML for custom app ${appUrn}; using the existing write behavior instead:`, error);
       }
-    } catch (error) {
-      this.logger.warn(`Failed to preserve YAML extensions for custom app ${appUrn}; writing the resolved config instead:`, error);
-      configContent = stringifiedConfig;
+    }
+
+    if (!rawConfigApplied) {
+      try {
+        const existingContent = await this.filesystem.readTextFile(composePath);
+        if (existingContent && hasYamlExtensions(existingContent)) {
+          const alignedConfig = alignComposeToOriginal(parseComposeYaml(existingContent), config);
+          configContent = patchComposeYaml(existingContent, alignedConfig);
+        }
+      } catch (error) {
+        this.logger.warn(`Failed to preserve YAML extensions for custom app ${appUrn}; writing the resolved config instead:`, error);
+        configContent = stringifiedConfig;
+      }
     }
 
     const ok = await this.filesystem.writeTextFile(composePath, configContent);
