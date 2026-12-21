@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen } from '@/tests/test-utils';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseComposeYaml } from '@runtipi/common/schemas';
+import { cleanup, fireEvent, render, screen, waitFor } from '@/tests/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMultiServiceStore } from '@/stores/multiServiceStore';
 import { ComposeEditor } from './compose-editor';
 
@@ -56,6 +57,10 @@ vi.mock('@/components/ui/tabs/tabs', async () => {
 });
 
 describe('ComposeEditor', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   beforeEach(() => {
     useMultiServiceStore.getState().resetToDefaults();
     useMultiServiceStore.getState().setComposeExtras({});
@@ -111,5 +116,29 @@ services:
     fireEvent.change(yamlEditor, { target: { value } });
 
     expect(onChange).toHaveBeenLastCalledWith(value, 'yaml', undefined);
+  });
+
+  it('initializes with source anchors and is not dirty on mount', async () => {
+    const source = `x-app: &app
+  image: app:latest
+x-runtipi:
+  schema_version: 2
+services:
+  web:
+    <<: *app
+    x-runtipi:
+      is_main: true
+      internal_port: 3000
+`;
+    useMultiServiceStore.getState().updateFromYaml(parseComposeYaml(source), source);
+
+    render(<ComposeEditor onChange={vi.fn()} />);
+
+    const yamlEditor = screen.getByRole('textbox', { name: 'compose-editor' }) as HTMLTextAreaElement;
+    expect(yamlEditor.value).toContain('x-app: &app');
+    expect(yamlEditor.value).toContain('<<: *app');
+    await waitFor(() => {
+      expect(useMultiServiceStore.getState().isDirty).toBe(false);
+    });
   });
 });

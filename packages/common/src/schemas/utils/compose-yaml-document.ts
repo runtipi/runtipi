@@ -5,6 +5,7 @@ import {
   isPair,
   isScalar,
   isSeq,
+  Scalar,
   parse,
   parseDocument,
   stringify,
@@ -20,7 +21,7 @@ type UnknownRecord = Record<string, unknown>;
 type AlignPath = ReadonlyArray<string | number>;
 type CoerciblePrimitive = string | number | boolean;
 
-const hasOwn = (value: UnknownRecord, key: string): boolean => Object.prototype.hasOwnProperty.call(value, key);
+const hasOwn = (value: UnknownRecord, key: string) => Object.prototype.hasOwnProperty.call(value, key);
 
 function isPlainObject(value: unknown): value is UnknownRecord {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
@@ -52,12 +53,12 @@ const isCoerciblePrimitive = (value: unknown): value is CoerciblePrimitive =>
 
 const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
 
-const splitKeyValue = (value: string): [string, string] => {
+const splitKeyValue = (value: string) => {
   const separator = value.indexOf('=');
-  return separator === -1 ? [value, ''] : [value.slice(0, separator), value.slice(separator + 1)];
+  return separator === -1 ? ([value, null] as const) : ([value.slice(0, separator), value.slice(separator + 1)] as const);
 };
 
-const isServiceFieldPath = (path: AlignPath): boolean => {
+const isServiceFieldPath = (path: AlignPath) => {
   const field = path[path.length - 1];
   if (field !== 'environment' && field !== 'labels') return false;
 
@@ -74,27 +75,37 @@ const isServiceFieldPath = (path: AlignPath): boolean => {
   );
 };
 
-function alignMapFromArray(original: UnknownRecord, updated: string[]): unknown {
-  const updatedValues = new Map<string, string>();
+const isEnvironmentFieldPath = (path: AlignPath) => path[path.length - 1] === 'environment' && isServiceFieldPath(path);
+
+function alignMapFromArray(original: UnknownRecord, updated: string[], environment = false) {
+  const updatedValues = new Map<string, string | null>();
   for (const item of updated) {
     const [key, value] = splitKeyValue(item);
-    updatedValues.set(key, value);
+    updatedValues.set(key, environment ? value : (value ?? ''));
   }
 
   const keys = [
     ...Object.keys(original).filter((key) => updatedValues.has(key)),
     ...Array.from(updatedValues.keys()).filter((key) => !hasOwn(original, key)),
   ];
-  const entries = keys.map((key): [string, unknown] => {
-    const valueString = updatedValues.get(key) ?? '';
-    const value = hasOwn(original, key) && String(original[key]) === valueString ? original[key] : valueString;
-    return [key, value];
+  const entries = keys.map((key) => {
+    const valueString = updatedValues.get(key) ?? (environment ? null : '');
+    const originalValue = original[key];
+    const keepOriginal =
+      hasOwn(original, key) &&
+      (environment
+        ? valueString === null
+          ? originalValue === null
+          : originalValue !== null && originalValue !== undefined && String(originalValue) === valueString
+        : String(originalValue) === valueString);
+    const value = keepOriginal ? originalValue : valueString;
+    return [key, value] as const;
   });
   const result = Object.fromEntries(entries);
   return deepEqual(original, result) ? original : result;
 }
 
-function alignArrayFromMap(original: unknown[], updated: UnknownRecord): unknown {
+function alignArrayFromMap(original: unknown[], updated: UnknownRecord, environment = false) {
   const result: unknown[] = [];
   const usedKeys = new Set<string>();
 
@@ -103,12 +114,15 @@ function alignArrayFromMap(original: unknown[], updated: UnknownRecord): unknown
     const [key] = splitKeyValue(originalString);
     if (!hasOwn(updated, key)) continue;
     usedKeys.add(key);
-    const updatedItem = `${key}=${String(updated[key])}`;
+    const updatedValue = updated[key];
+    const updatedItem = environment && (updatedValue === null || updatedValue === undefined) ? key : `${key}=${String(updatedValue)}`;
     result.push(originalString === updatedItem ? originalItem : updatedItem);
   }
 
   for (const key of Object.keys(updated)) {
-    if (!usedKeys.has(key)) result.push(`${key}=${String(updated[key])}`);
+    if (usedKeys.has(key)) continue;
+    const value = updated[key];
+    result.push(environment && (value === null || value === undefined) ? key : `${key}=${String(value)}`);
   }
 
   return deepEqual(original, result) ? original : result;
@@ -118,12 +132,13 @@ function alignValue(original: unknown, updated: unknown, path: AlignPath): unkno
   if (deepEqual(original, updated)) return original;
 
   if (isServiceFieldPath(path)) {
-    if (isPlainObject(original) && isStringArray(updated)) return alignMapFromArray(original, updated);
-    if (Array.isArray(original) && isPlainObject(updated)) return alignArrayFromMap(original, updated);
+    const environment = isEnvironmentFieldPath(path);
+    if (isPlainObject(original) && isStringArray(updated)) return alignMapFromArray(original, updated, environment);
+    if (Array.isArray(original) && isPlainObject(updated)) return alignArrayFromMap(original, updated, environment);
   }
 
   if (isPlainObject(original) && isPlainObject(updated)) {
-    const entries = Object.keys(updated).map((key): [string, unknown] => [key, alignValue(original[key], updated[key], [...path, key])]);
+    const entries = Object.keys(updated).map((key) => [key, alignValue(original[key], updated[key], [...path, key])] as const);
     const result = Object.fromEntries(entries);
     return deepEqual(original, result) ? original : result;
   }
@@ -140,7 +155,7 @@ function alignValue(original: unknown, updated: unknown, path: AlignPath): unkno
   return updated;
 }
 
-const getAnchor = (value: unknown): string | undefined => {
+const getAnchor = (value: unknown) => {
   if (isNode(value) && !isAlias(value)) return value.anchor;
   return undefined;
 };
@@ -156,13 +171,13 @@ function resolvedValue(value: unknown, doc: YamlDocument, seen: Set<Node> = new 
   return value;
 }
 
-const isMergePair = (value: unknown): boolean => {
+const isMergePair = (value: unknown) => {
   if (!isPair(value) || !isScalar(value.key)) return false;
   const key = value.key;
-  return key.value === '<<' || key.source === '<<' || (typeof key.value === 'symbol' && key.value.description === '<<');
+  return typeof key.value === 'symbol' && key.value.description === '<<';
 };
 
-const pairKey = (pair: Pair<unknown, unknown>): string | undefined => {
+const pairKey = (pair: Pair<unknown, unknown>) => {
   const key = pair.key;
   if (isScalar(key)) {
     if (typeof key.value === 'string') return key.value;
@@ -176,7 +191,7 @@ const pairKey = (pair: Pair<unknown, unknown>): string | undefined => {
   return undefined;
 };
 
-const findExplicitPair = (map: YAMLMap, key: string): Pair<unknown, unknown> | undefined => {
+const findExplicitPair = (map: YAMLMap, key: string) => {
   for (const pair of map.items) {
     if (!isPair(pair) || isMergePair(pair)) continue;
     if (pairKey(pair) === key) return pair;
@@ -184,7 +199,21 @@ const findExplicitPair = (map: YAMLMap, key: string): Pair<unknown, unknown> | u
   return undefined;
 };
 
-function collectInheritedValues(map: YAMLMap, doc: YamlDocument): UnknownRecord {
+const quoteLiteralMergeKey = (pair: Pair<unknown, unknown>) => {
+  if (typeof pair.key === 'string' && pair.key === '<<') pair.key = new Scalar(pair.key);
+  if (!isScalar(pair.key) || typeof pair.key.value !== 'string' || pair.key.value !== '<<') return;
+  if (!pair.key.type || pair.key.type === 'PLAIN') pair.key.type = 'QUOTE_DOUBLE';
+};
+
+const createYamlNode = (value: unknown, doc: YamlDocument) => {
+  const node = doc.createNode(value) as Node;
+  visit(node, {
+    Pair: (_key, pair) => quoteLiteralMergeKey(pair),
+  });
+  return node;
+};
+
+function collectInheritedValues(map: YAMLMap, doc: YamlDocument) {
   const sources: unknown[] = [];
   for (const pair of map.items) {
     if (!isMergePair(pair)) continue;
@@ -204,9 +233,48 @@ function collectInheritedValues(map: YAMLMap, doc: YamlDocument): UnknownRecord 
   return inherited;
 }
 
-function replaceWithValue(oldValue: unknown, value: unknown, doc: YamlDocument): Node {
-  const replacement = doc.createNode(value) as Node;
+function collectAnchors(value: unknown, anchors: Set<Node>, preservedNode: Node | null = null) {
+  if (isPair(value)) {
+    collectAnchors(value.key, anchors, preservedNode);
+    collectAnchors(value.value, anchors, preservedNode);
+    return;
+  }
+  if (!isNode(value) || isAlias(value)) return;
+  if (value.anchor && value !== preservedNode) anchors.add(value);
+  if (isMap(value) || isSeq(value)) {
+    for (const item of value.items) collectAnchors(item, anchors, preservedNode);
+  }
+}
+
+function materializeAliasesForRemoval(removed: unknown, doc: YamlDocument, preservedNode: Node | null = null) {
+  const anchors = new Set<Node>();
+  collectAnchors(removed, anchors, preservedNode);
+  if (anchors.size === 0) return;
+
+  visit(doc, {
+    Pair: (_key, pair) => {
+      if (pair === removed) return visit.SKIP;
+    },
+    Node: (_key, node) => {
+      if (node === removed) return visit.SKIP;
+    },
+    Alias: (_key, alias) => {
+      const resolved = alias.resolve(doc);
+      if (!resolved || !anchors.has(resolved)) return;
+      const replacement = createYamlNode(resolved.toJS(doc), doc);
+      replacement.comment = alias.comment;
+      replacement.commentBefore = alias.commentBefore;
+      replacement.spaceBefore = alias.spaceBefore;
+      return replacement;
+    },
+  });
+}
+
+function replaceWithValue(oldValue: unknown, value: unknown, doc: YamlDocument) {
+  const replacement = createYamlNode(value, doc);
   const oldNode = isNode(oldValue) ? oldValue : null;
+  const preservedNode = oldNode && !isAlias(oldNode) && !isAlias(replacement) ? oldNode : null;
+  materializeAliasesForRemoval(oldValue, doc, preservedNode);
 
   if (oldNode) {
     replacement.comment = oldNode.comment;
@@ -221,7 +289,7 @@ function replaceWithValue(oldValue: unknown, value: unknown, doc: YamlDocument):
   return replacement;
 }
 
-function reconcileMap(map: YAMLMap, target: UnknownRecord, doc: YamlDocument): Node {
+function reconcileMap(map: YAMLMap, target: UnknownRecord, doc: YamlDocument) {
   const inheritedBefore = collectInheritedValues(map, doc);
   if (Object.keys(inheritedBefore).some((key) => !hasOwn(target, key))) {
     return replaceWithValue(map, target, doc);
@@ -237,14 +305,19 @@ function reconcileMap(map: YAMLMap, target: UnknownRecord, doc: YamlDocument): N
 
     const inherited = collectInheritedValues(map, doc);
     if (hasOwn(inherited, key) && deepEqual(inherited[key], targetValue)) continue;
-    map.set(key, doc.createNode(targetValue) as Node);
+    const mapKey = key === '<<' ? createYamlNode(key, doc) : key;
+    if (isScalar(mapKey) && typeof mapKey.value === 'string' && mapKey.value === '<<') mapKey.type = 'QUOTE_DOUBLE';
+    map.set(mapKey, createYamlNode(targetValue, doc));
   }
 
   for (let index = map.items.length - 1; index >= 0; index--) {
     const pair = map.items[index];
     if (!isPair(pair) || isMergePair(pair)) continue;
     const key = pairKey(pair);
-    if (key !== undefined && !hasOwn(target, key)) map.items.splice(index, 1);
+    if (key !== undefined && !hasOwn(target, key)) {
+      materializeAliasesForRemoval(pair, doc);
+      map.items.splice(index, 1);
+    }
   }
 
   const inheritedAfter = collectInheritedValues(map, doc);
@@ -255,11 +328,11 @@ function reconcileMap(map: YAMLMap, target: UnknownRecord, doc: YamlDocument): N
   return map;
 }
 
-function reconcileValue(value: unknown, target: unknown, doc: YamlDocument): Node | null {
+function reconcileValue(value: unknown, target: unknown, doc: YamlDocument) {
   const current = resolvedValue(value, doc);
   if (deepEqual(current, target)) {
     if (value === null || value === undefined) return null;
-    return isNode(value) ? value : (doc.createNode(value) as Node);
+    return isNode(value) ? value : createYamlNode(value, doc);
   }
 
   if (isMap(value) && isPlainObject(target)) return reconcileMap(value, target, doc);
@@ -275,9 +348,9 @@ function reconcileValue(value: unknown, target: unknown, doc: YamlDocument): Nod
   return replaceWithValue(value, target, doc);
 }
 
-const isExtensionDefinition = (key: string): boolean => key.startsWith('x-') && key !== 'x-runtipi';
+const isExtensionDefinition = (key: string) => key.startsWith('x-') && key !== 'x-runtipi';
 
-function reconcileDocument(doc: YamlDocument, updated: unknown): void {
+function reconcileDocument(doc: YamlDocument, updated: unknown) {
   const root = doc.contents;
   if (isMap(root) && isPlainObject(updated)) {
     for (const pair of root.items) {
@@ -292,10 +365,10 @@ function reconcileDocument(doc: YamlDocument, updated: unknown): void {
 }
 
 /** Parse compose YAML text, resolving anchors, aliases and `<<` merge keys. */
-export const parseComposeYaml = (text: string): unknown => parse(text, { merge: true });
+export const parseComposeYaml = (text: string) => parse(text, { merge: true });
 
 /** True if the YAML text uses anchors, aliases or `<<` merge keys. */
-export const hasYamlExtensions = (text: string): boolean => {
+export const hasYamlExtensions = (text: string) => {
   try {
     const doc = parseDocument(text, { merge: true }) as YamlDocument;
     if (doc.errors.length > 0) return false;
@@ -315,12 +388,38 @@ export const hasYamlExtensions = (text: string): boolean => {
   }
 };
 
+const stringifyDocument = (doc: YamlDocument) => {
+  const schema = doc.schema;
+  const stringifySchema = schema.clone();
+  const mergeTagIndex = stringifySchema.tags.findIndex((tag) => tag.tag === 'tag:yaml.org,2002:merge');
+  if (mergeTagIndex !== -1) {
+    const mergeTag = stringifySchema.tags[mergeTagIndex];
+    if (mergeTag) {
+      stringifySchema.tags[mergeTagIndex] = {
+        ...mergeTag,
+        identify: (value: unknown) => typeof value === 'symbol' && value.description === '<<',
+      } as typeof mergeTag;
+    }
+  }
+
+  visit(doc.contents, {
+    Pair: (_key, pair) => quoteLiteralMergeKey(pair),
+  });
+
+  doc.schema = stringifySchema;
+  try {
+    return doc.toString({ nullStr: '' });
+  } finally {
+    doc.schema = schema;
+  }
+};
+
 /**
  * Apply `updated` (a plain, fully resolved object) onto `originalText` with minimal changes,
  * preserving anchors, aliases, merge keys, comments and key order wherever the resolved value is unchanged.
  * Returns the new YAML text.
  */
-export const patchComposeYaml = (originalText: string, updated: unknown): string => {
+export const patchComposeYaml = (originalText: string, updated: unknown) => {
   if (originalText.trim() === '') return stringify(updated, { nullStr: '' });
 
   let doc: YamlDocument;
@@ -334,11 +433,11 @@ export const patchComposeYaml = (originalText: string, updated: unknown): string
   if (deepEqual(resolvedValue(doc.contents, doc), updated)) return originalText;
 
   reconcileDocument(doc, updated);
-  return doc.toString({ nullStr: '' });
+  return stringifyDocument(doc);
 };
 
 /**
  * Re-shape `updated` to match the representation used in `original` where the values are semantically equal,
  * so that patchComposeYaml keeps unchanged parts (and their aliases) untouched.
  */
-export const alignComposeToOriginal = (original: unknown, updated: unknown): unknown => alignValue(original, updated, []);
+export const alignComposeToOriginal = (original: unknown, updated: unknown) => alignValue(original, updated, []);

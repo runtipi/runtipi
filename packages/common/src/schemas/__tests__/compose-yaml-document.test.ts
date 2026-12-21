@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { alignComposeToOriginal, hasYamlExtensions, parseComposeYaml, patchComposeYaml } from '../utils/compose-yaml-document.js';
 import { convertLegacyToYaml, convertYamlToLegacy } from '../utils/convert-legacy-schema.js';
 
-const yaml = (...lines: string[]): string => lines.join(String.fromCharCode(10));
+const yaml = (...lines: string[]) => lines.join(String.fromCharCode(10));
 
 const fixture = yaml(
   'x-db-env: &db_env',
@@ -43,14 +43,14 @@ const fixture = yaml(
 
 type UnknownRecord = Record<string, unknown>;
 
-const asRecord = (value: unknown): UnknownRecord => {
+const asRecord = (value: unknown) => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('Expected an object');
   return value as UnknownRecord;
 };
 
-const service = (compose: unknown, name: string): UnknownRecord => asRecord(asRecord(asRecord(compose).services)[name]);
+const service = (compose: unknown, name: string) => asRecord(asRecord(asRecord(compose).services)[name]);
 
-const expectNoMergeKeys = (value: unknown): void => {
+const expectNoMergeKeys = (value: unknown) => {
   if (Array.isArray(value)) {
     for (const item of value) expectNoMergeKeys(item);
     return;
@@ -64,7 +64,7 @@ const expectNoMergeKeys = (value: unknown): void => {
 
 const extensionTokens = ['&db_env', '&app_env', '&app', '*db_env', '*app_env', '*app', '<<: *db_env', '<<: *app_env', '<<: *app'];
 
-const expectSameExtensionCounts = (text: string): void => {
+const expectSameExtensionCounts = (text: string) => {
   for (const token of extensionTokens) {
     expect({ token, count: text.split(token).length }).toEqual({ token, count: fixture.split(token).length });
   }
@@ -85,6 +85,13 @@ describe('hasYamlExtensions', () => {
     expect(hasYamlExtensions(fixture)).toBe(true);
     expect(hasYamlExtensions(yaml('services:', '  web:', '    image: nginx', ''))).toBe(false);
     expect(hasYamlExtensions('services: [unterminated')).toBe(false);
+  });
+
+  it('distinguishes quoted << keys from real merge keys', () => {
+    const quoted = yaml('root:', '  "<<": literal', '');
+    const merged = yaml('base: &base', '  value: 1', 'root:', '  <<: *base', '');
+    expect(hasYamlExtensions(quoted)).toBe(false);
+    expect(hasYamlExtensions(merged)).toBe(true);
   });
 });
 
@@ -141,6 +148,71 @@ describe('patchComposeYaml', () => {
     const removedOutput = patchComposeYaml(fixture, removed);
     expect(parseComposeYaml(removedOutput)).toEqual(removed);
     expect(removedOutput).not.toContain('  db:');
+  });
+
+  it('reconciles and deletes quoted << keys as ordinary keys', () => {
+    const original = yaml('root:', '  "<<": literal', '  other: value', '');
+    const updated = parseComposeYaml(original);
+    asRecord(asRecord(updated).root)['<<'] = 'changed';
+    const output = patchComposeYaml(original, updated);
+    expect(parseComposeYaml(output)).toEqual(updated);
+    expect(hasYamlExtensions(output)).toBe(false);
+
+    const removed = parseComposeYaml(original);
+    delete asRecord(asRecord(removed).root)['<<'];
+    const removedOutput = patchComposeYaml(original, removed);
+    expect(parseComposeYaml(removedOutput)).toEqual(removed);
+    expect(removedOutput).not.toContain('<<');
+
+    const extensionOriginal = yaml('x-test:', '  other: value', '');
+    const extensionTarget = parseComposeYaml(extensionOriginal);
+    asRecord(asRecord(extensionTarget)['x-test'])['<<'] = 'literal';
+    const extensionOutput = patchComposeYaml(extensionOriginal, extensionTarget);
+    expect(parseComposeYaml(extensionOutput)).toEqual(extensionTarget);
+  });
+
+  it('materializes aliases before deleting an anchored extension', () => {
+    const original = yaml(
+      'x-remove: &remove',
+      '  b: 1',
+      'x-keep: &app',
+      '  image: app:latest',
+      'd:',
+      '  x: *remove # retained comment',
+      '  app: *app',
+      '',
+    );
+    const target = parseComposeYaml(original);
+    delete asRecord(target)['x-remove'];
+    const output = patchComposeYaml(original, target);
+    expect(parseComposeYaml(output)).toEqual(target);
+    expect(output).not.toContain('&remove');
+    expect(output).toContain('&app');
+    expect(output).toContain('*app');
+    expect(output).toContain('# retained comment');
+  });
+
+  it('materializes aliases before replacing a map with a nested anchor', () => {
+    const original = yaml('a:', '  nested: &nested', '    b: 1', 'd:', '  x: *nested', 'keep: &app', '  value: true', 'use:', '  app: *app', '');
+    const target = parseComposeYaml(original);
+    asRecord(target).a = 'replacement';
+    const output = patchComposeYaml(original, target);
+    expect(parseComposeYaml(output)).toEqual(target);
+    expect(output).toContain('a: replacement');
+    expect(output).not.toContain('&nested');
+    expect(output).toContain('&app');
+    expect(output).toContain('*app');
+  });
+
+  it('materializes merge-source aliases in sequences before anchor removal', () => {
+    const original = yaml('a: &a', '  A: 1', 'b: &b', '  B: 2', 'c:', '  <<: [*a, *b]', '');
+    const target = parseComposeYaml(original);
+    delete asRecord(target).a;
+    const output = patchComposeYaml(original, target);
+    expect(parseComposeYaml(output)).toEqual(target);
+    expect(output).not.toContain('*a');
+    expect(output).toContain('&b');
+    expect(output).toContain('*b');
   });
 
   it('round-trips plain compose files', () => {
@@ -204,6 +276,53 @@ describe('alignComposeToOriginal', () => {
     if (!Array.isArray(overrides)) throw new Error('Expected overrides array');
     const override = asRecord(overrides[0]);
     expect(asRecord(asRecord(asRecord(override).services).web).environment).toEqual({ A: 1 });
+  });
+
+  it('aligns environment pass-through and explicitly empty values in both directions', () => {
+    const originalMap = { services: { web: { environment: { FOO: null, BAR: '', BAZ: 'x' } } } };
+    const arrayUpdate = { services: { web: { environment: ['FOO', 'BAR=', 'BAZ=x'] } } };
+    const alignedMap = alignComposeToOriginal(originalMap, arrayUpdate);
+    expect(service(alignedMap, 'web').environment).toEqual(originalMap.services.web.environment);
+
+    const originalArray = { services: { web: { environment: ['FOO', 'BAR=', 'BAZ=x'] } } };
+    const mapUpdate = { services: { web: { environment: { FOO: null, BAR: '', BAZ: 'x' } } } };
+    const alignedArray = alignComposeToOriginal(originalArray, mapUpdate);
+    expect(service(alignedArray, 'web').environment).toEqual(originalArray.services.web.environment);
+
+    const explicitNull = alignComposeToOriginal(
+      { services: { web: { environment: { FOO: null } } } },
+      { services: { web: { environment: ['FOO=null'] } } },
+    );
+    expect(service(explicitNull, 'web').environment).toEqual({ FOO: 'null' });
+
+    const undefinedValue = alignComposeToOriginal(
+      { services: { web: { environment: ['FOO', 'BAR='] } } },
+      { services: { web: { environment: { FOO: undefined, BAR: '' } } } },
+    );
+    expect(service(undefinedValue, 'web').environment).toEqual(['FOO', 'BAR=']);
+  });
+
+  it('aligns environment values inside overrides', () => {
+    const original = { 'x-runtipi': { overrides: [{ services: { web: { environment: { FOO: null, BAR: '' } } } }] } };
+    const updated = { 'x-runtipi': { overrides: [{ services: { web: { environment: ['FOO', 'BAR='] } } }] } };
+    const aligned = alignComposeToOriginal(original, updated);
+    const overrides = asRecord(asRecord(aligned)['x-runtipi']).overrides;
+    if (!Array.isArray(overrides)) throw new Error('Expected overrides array');
+    const environment = asRecord(asRecord(asRecord(overrides[0]).services).web).environment;
+    expect(environment).toEqual({ FOO: null, BAR: '' });
+
+    const reverse = alignComposeToOriginal(updated, original);
+    const reverseOverrides = asRecord(asRecord(reverse)['x-runtipi']).overrides;
+    if (!Array.isArray(reverseOverrides)) throw new Error('Expected overrides array');
+    const reverseEnvironment = asRecord(asRecord(asRecord(reverseOverrides[0]).services).web).environment;
+    expect(reverseEnvironment).toEqual(['FOO', 'BAR=']);
+  });
+
+  it('keeps bare labels as empty strings', () => {
+    const original = { services: { web: { labels: { FOO: '' } } } };
+    const updated = { services: { web: { labels: ['FOO'] } } };
+    const aligned = alignComposeToOriginal(original, updated);
+    expect(service(aligned, 'web').labels).toEqual({ FOO: '' });
   });
 
   it('keeps extensions through converter round-trip alignment', () => {
