@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { FilesystemService } from '@/core/filesystem/filesystem.service';
+import { mockPlatform } from '@/tests/helpers/mock-platform';
 import type { LoggerService } from '@/core/logger/logger.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
@@ -42,6 +43,47 @@ describe.skipIf(process.platform === 'win32')('Backup staging on a real filesyst
     await expect(fs.readFile(path.join(destination, 'data'), 'utf8')).resolves.toBe('original');
     await fs.writeFile(path.join(destination, 'data'), 'changed');
     await expect(fs.readFile(path.join(destination, 'nested', 'alias'), 'utf8')).resolves.toBe('original');
+  });
+
+  describe('bind-mounted directories', () => {
+    mockPlatform('darwin');
+
+    beforeEach(async () => {
+      const data = path.join(source, 'data');
+      await fs.mkdir(data);
+      await fs.writeFile(path.join(data, 'file'), 'original');
+      await fs.symlink(data, path.join(source, 'mount'));
+
+      // Simulate a bind mount without privileges by exposing the directory through both paths.
+      vi.spyOn(fs, 'lstat').mockImplementation(fs.stat);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('preserves both paths for each contained hard link', async () => {
+      await fs.link(path.join(source, 'data', 'file'), path.join(source, 'data', 'second'));
+
+      await archive.stageBackupDirectory(source, destination, 'app data');
+
+      for (const directory of ['data', 'mount']) {
+        for (const file of ['file', 'second']) {
+          const target = path.join(destination, directory, file);
+          await expect(fs.readFile(target, 'utf8')).resolves.toBe('original');
+          expect((await fs.stat(target)).nlink).toBe(1);
+        }
+      }
+    });
+
+    it('does not count a second view of one entry toward an external link', async () => {
+      await fs.link(path.join(source, 'data', 'file'), path.join(root, 'outside'));
+
+      await expect(archive.stageBackupDirectory(source, destination, 'app data')).rejects.toMatchObject({
+        cause: expect.objectContaining({ message: expect.stringContaining('hard link outside backup selection') }),
+      });
+      await expect(fs.access(destination)).rejects.toMatchObject({ code: 'ENOENT' });
+    });
   });
 
   it('rejects a group when a third link is excluded by the filter', async () => {

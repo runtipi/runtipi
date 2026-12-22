@@ -11,7 +11,9 @@ type HardLinkGroup = {
   source: string;
   count: bigint;
   ctimeNs: bigint;
-  destinations: Map<string, string>;
+  entries: Set<string>;
+  destinations: string[];
+  stagedFile?: string;
 };
 
 type BackupWalk = {
@@ -184,8 +186,12 @@ export class BackupArchive {
     await this.copyEntry(source, destination, source, walk);
 
     for (const group of walk.links.values()) {
-      if (BigInt(group.destinations.size) !== group.count) {
+      if (!group.stagedFile || BigInt(group.entries.size) !== group.count) {
         throw new Error(`Backup contains unsupported file types: hard link outside backup selection at ${group.source}`);
+      }
+
+      for (const destination of group.destinations) {
+        await fs.promises.copyFile(group.stagedFile, destination);
       }
     }
   }
@@ -216,25 +222,22 @@ export class BackupArchive {
     const key = `${stats.dev}:${stats.ino}`;
     let group = walk.links.get(key);
     if (!group) {
-      group = { source: original, count: stats.nlink, ctimeNs: stats.ctimeNs, destinations: new Map() };
+      group = { source: original, count: stats.nlink, ctimeNs: stats.ctimeNs, entries: new Set(), destinations: [] };
       walk.links.set(key, group);
     }
 
-    if (stats.nlink !== group.count || stats.ctimeNs !== group.ctimeNs || group.destinations.has(entry)) {
+    if (stats.nlink !== group.count || stats.ctimeNs !== group.ctimeNs) {
       throw new Error(`Backup contains unsupported file types: inconsistent hard link at ${original}`);
     }
 
-    group.destinations.set(entry, destination);
-    if (BigInt(group.destinations.size) !== group.count) {
-      return;
-    }
+    group.entries.add(entry);
 
-    // Only read from the current source once every link is accounted for.
-    await this.copyFileFromHandle(handlePath ?? source, destination);
-    for (const target of group.destinations.values()) {
-      if (target !== destination) {
-        await fs.promises.copyFile(destination, target);
-      }
+    // Capture the contents while the verified handle is open. More aliases may appear later.
+    if (!group.stagedFile && BigInt(group.entries.size) === group.count) {
+      await this.copyFileFromHandle(handlePath ?? source, destination);
+      group.stagedFile = destination;
+    } else {
+      group.destinations.push(destination);
     }
   }
 
