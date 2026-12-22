@@ -5,7 +5,7 @@
   "packageManager": "bun@1.4.5",
   "workspaces": {
     "catalog": {
-      "arktype": "^2.2.10"
+      "arktype": "^3.0.11"
     },
     "packages": [
       "packages/*"
@@ -50,7 +50,7 @@
     "drizzle-orm": "^0.45.4"
   },
   "overrides": {
-    "arktype": "^2.2.10"
+    "arktype": "^3.0.11"
   },
   "patchedDependencies": {
     "better-ajv-errors@4.0.0": "patches/better-ajv-errors@4.0.0.patch"
