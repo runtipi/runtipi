@@ -63,7 +63,7 @@
     "swagger-ui-dist": "^5.36.0",
     "systeminformation": "^5.33.34",
     "validator": "^13.15.35",
-    "web-push": "^3.6.7",
+    "web-push": "^4.0.0",
     "winston": "^3.19.0",
     "yaml": "^2.9.1"
   },
