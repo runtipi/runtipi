@@ -5,6 +5,7 @@ import { ConfigurationService } from '@/core/config/configuration.service';
 import { FilesystemService } from '@/core/filesystem/filesystem.service';
 import { LoggerService } from '@/core/logger/logger.service';
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { alignComposeToOriginal, hasYamlExtensions, parseComposeYaml, patchComposeYaml } from '@runtipi/common/schemas';
 import type { AppUrn } from '@runtipi/common/types';
 import path from 'node:path';
 import * as yaml from 'yaml';
@@ -42,15 +43,33 @@ export class AppConfigService {
 
     const configPath = this.getConfigPath(appUrn);
 
+    let parsedConfig: unknown;
     try {
-      yaml.parse(dto.config);
+      parsedConfig = parseComposeYaml(dto.config);
     } catch (error) {
       this.logger.error(`Failed to parse YAML config for app ${appUrn}:`, error);
       throw new TranslatableError('APP_ERROR_INVALID_CONFIG', { id: appUrn }, HttpStatus.BAD_REQUEST);
     }
 
+    let configContent = dto.config;
     try {
-      const ok = await this.filesystem.writeTextFile(configPath, dto.config);
+      const existingContent = await this.filesystem.readTextFile(configPath);
+      if (existingContent && hasYamlExtensions(existingContent) && !hasYamlExtensions(dto.config)) {
+        const alignedConfig = alignComposeToOriginal(parseComposeYaml(existingContent), parsedConfig);
+        configContent = patchComposeYaml(existingContent, alignedConfig);
+      }
+    } catch (error) {
+      this.logger.warn(`Failed to preserve YAML extensions for app ${appUrn}; writing the provided config instead:`, error);
+    }
+
+    await this.writeConfig(appUrn, configContent);
+  }
+
+  private async writeConfig(appUrn: AppUrn, content: string) {
+    const configPath = this.getConfigPath(appUrn);
+
+    try {
+      const ok = await this.filesystem.writeTextFile(configPath, content, { appendEol: false });
       if (!ok) {
         throw new Error(`Failed to write config at ${configPath}`);
       }
@@ -64,11 +83,11 @@ export class AppConfigService {
 
   async getAppConfig(appUrn: AppUrn) {
     try {
-      const { content } = await this.appFilesManager.getSourceDockerComposeYaml(appUrn);
+      const { content, raw } = await this.appFilesManager.getSourceDockerComposeYaml(appUrn);
       if (!content) {
         return null;
       }
-      return JSON.stringify(content, null, 2);
+      return raw ?? JSON.stringify(content, null, 2);
     } catch (error) {
       this.logger.error(`Failed to get config for ${appUrn}:`, error);
       return null;
@@ -102,7 +121,12 @@ export class AppConfigService {
         ? yaml.stringify(yaml.parse(templateConfig.content), { nullStr: '' })
         : yaml.stringify(templateConfig.content, { nullStr: '' });
 
-    const hasChanges = localContentStr !== templateContentStr;
+    const localRaw = localResult.raw;
+    const templateRaw = templateConfig.raw;
+    const hasRawContent = typeof localRaw === 'string' && typeof templateRaw === 'string';
+    const currentContent = hasRawContent ? localRaw : localContentStr;
+    const templateContent = hasRawContent ? templateRaw : templateContentStr;
+    const hasChanges = hasRawContent ? localRaw !== templateRaw : localContentStr !== templateContentStr;
 
     let templateVersion = 1;
     if (templateConfig.content && typeof templateConfig.content === 'object' && 'x-runtipi' in templateConfig.content) {
@@ -114,8 +138,8 @@ export class AppConfigService {
       hasChanges,
       localVersion: app.templateVersion || 0,
       templateVersion,
-      current: hasChanges ? localContentStr : undefined,
-      template: hasChanges ? templateContentStr : undefined,
+      current: hasChanges ? currentContent : undefined,
+      template: hasChanges ? templateContent : undefined,
     };
   }
 
@@ -139,9 +163,17 @@ export class AppConfigService {
     await this.backupConfig(appUrn);
 
     const templateContentStr =
-      typeof templateConfig.content === 'string' ? templateConfig.content : yaml.stringify(templateConfig.content, { nullStr: '' });
+      templateConfig.raw ??
+      (typeof templateConfig.content === 'string' ? templateConfig.content : yaml.stringify(templateConfig.content, { nullStr: '' }));
 
-    await this.updateAppConfig(appUrn, { config: templateContentStr });
+    try {
+      parseComposeYaml(templateContentStr);
+    } catch (error) {
+      this.logger.error(`Failed to parse YAML config for app ${appUrn}:`, error);
+      throw new TranslatableError('APP_ERROR_INVALID_CONFIG', { id: appUrn }, HttpStatus.BAD_REQUEST);
+    }
+
+    await this.writeConfig(appUrn, templateContentStr);
 
     let templateVersion = 1;
     if (templateConfig.content && typeof templateConfig.content === 'object' && 'x-runtipi' in templateConfig.content) {

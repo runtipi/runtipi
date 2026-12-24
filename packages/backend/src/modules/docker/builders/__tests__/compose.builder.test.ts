@@ -473,6 +473,49 @@ services:
     });
   });
 
+  describe('YAML extensions', () => {
+    it('should resolve anchors and merge keys without emitting them', () => {
+      const doc = `x-db-env: &db_env
+  POSTGRES_USER: app_user
+  POSTGRES_DB: app_db
+
+x-runtipi:
+  schema_version: 2
+
+services:
+  web: &app
+    image: app:latest
+    environment:
+      <<: *db_env
+      DB_HOST: db
+    x-runtipi:
+      is_main: true
+      internal_port: 3000
+  worker:
+    <<: *app
+    command: worker --queue default
+  db:
+    image: postgres:14
+    environment: *db_env
+`;
+
+      const parsed = yaml.parse(doc, { merge: true });
+      const result = composeBuilder.getDockerCompose(parsed, { openPort: false }, urn, subnet);
+      const resultParsed = yaml.parse(result);
+
+      expect(resultParsed.services.worker.image).toBe('app:latest');
+      expect(resultParsed.services.worker.command).toBe('worker --queue default');
+      expect(resultParsed.services.worker['<<']).toBeUndefined();
+      expect(resultParsed.services.web.environment['<<']).toBeUndefined();
+      expect(result).not.toContain('<<:');
+      expect(resultParsed['x-runtipi']).toBeUndefined();
+      expect(resultParsed.services.web['x-runtipi']).toBeUndefined();
+      expect(resultParsed.services.worker['x-runtipi']).toBeUndefined();
+      expect(resultParsed['x-db-env']).toEqual({ POSTGRES_USER: 'app_user', POSTGRES_DB: 'app_db' });
+      expect(resultParsed.services.db.environment).toEqual({ POSTGRES_USER: 'app_user', POSTGRES_DB: 'app_db' });
+    });
+  });
+
   describe('Complete compose file', () => {
     it('should build a complete docker-compose.yml', () => {
       const doc = `x-runtipi:

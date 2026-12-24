@@ -15,6 +15,7 @@ interface MultiServiceState {
   // State
   services: ServiceWithId[];
   composeExtras: Record<string, unknown>;
+  sourceYaml: string | null;
   activeService: number | 'json';
   isDirty: boolean;
   error: string;
@@ -26,11 +27,12 @@ interface MultiServiceState {
   removeService: (index: number) => void;
   updateService: (index: number, serviceData: ServiceFormData) => void;
   updateFromJson: (services: MultiServiceFormData['services']) => void;
-  updateFromYaml: (yamlData: unknown) => void;
+  updateFromYaml: (yamlData: unknown, sourceText?: string) => void;
   resetToDefaults: () => void;
   setIsDirty: (dirty: boolean) => void;
   setServices: (services: ServiceWithId[]) => void;
   setComposeExtras: (composeExtras: Record<string, unknown>) => void;
+  setSourceYaml: (sourceYaml: string | null) => void;
 }
 
 const defaultService: ServiceFormData = {
@@ -60,11 +62,13 @@ function generateId(): string {
 export const useMultiServiceStore = create<MultiServiceState>()((set, get) => ({
   services: defaultServices,
   composeExtras: {},
+  sourceYaml: null,
   activeService: 0,
   isDirty: false,
   error: '',
   setServices: (services: ServiceWithId[]) => set({ services: deepClean(services) as ServiceWithId[] }),
   setComposeExtras: (composeExtras: Record<string, unknown>) => set({ composeExtras }),
+  setSourceYaml: (sourceYaml: string | null) => set({ sourceYaml }),
   validate: (values: typeof dynamicComposeSchemaArk.infer) => {
     const res = dynamicComposeSchemaArk.omit('schemaVersion')(values);
 
@@ -187,7 +191,7 @@ export const useMultiServiceStore = create<MultiServiceState>()((set, get) => ({
     toast.success('Services updated from JSON');
   },
 
-  updateFromYaml: (yamlData: unknown) => {
+  updateFromYaml: (yamlData: unknown, sourceText?: string) => {
     try {
       const legacy = convertYamlToLegacy(yamlData);
       const composeExtras =
@@ -209,7 +213,7 @@ export const useMultiServiceStore = create<MultiServiceState>()((set, get) => ({
         return;
       }
 
-      set({ services: servicesWithIds, composeExtras, isDirty: false });
+      set({ services: servicesWithIds, composeExtras, sourceYaml: sourceText ?? null, isDirty: false });
       toast.success('Services updated from YAML');
     } catch (err) {
       console.error(err);
@@ -224,6 +228,7 @@ export const useMultiServiceStore = create<MultiServiceState>()((set, get) => ({
       error: '',
       isDirty: false,
       composeExtras: {},
+      sourceYaml: null,
     }),
 
   setIsDirty: (dirty: boolean) => set({ isDirty: dirty }),

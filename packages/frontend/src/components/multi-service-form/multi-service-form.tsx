@@ -270,7 +270,7 @@ export const MultiServiceForm = ({ onSubmit }: Props) => {
             onClick={() => {
               form.clearErrors();
               if (composeData.format === 'yaml') {
-                updateFromYaml(parse(composeData.value));
+                updateFromYaml(parse(composeData.value, { merge: true }), composeData.value);
               } else {
                 updateFromJson(JSON.parse(composeData.value).services);
               }

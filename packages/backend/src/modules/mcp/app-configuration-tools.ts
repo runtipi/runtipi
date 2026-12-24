@@ -38,7 +38,7 @@ export class McpAppConfigurationTools {
       type({ urn: urnSchema, config: 'string' }),
       toolOutputs.update_custom_app,
       async ({ urn, config }) => {
-        await this.customApps.updateCustomApp(castAppUrn(urn), UpdateCustomAppDto.schema.assert({ config }).config);
+        await this.customApps.updateCustomApp(castAppUrn(urn), UpdateCustomAppDto.schema.assert({ config }).config, undefined);
         return { success: true };
       },
     );
@@ -56,7 +56,7 @@ export class McpAppConfigurationTools {
 
     tools.add(
       'get_app_config',
-      'Read the editable dynamic compose definition as serialized JSON (also valid YAML). This is not the runtime form. Edit the returned config field and pass that string to update_app_config.',
+      'Read the editable dynamic compose definition as serialized YAML or JSON. This is not the runtime form. Edit the returned config field and pass that string to update_app_config.',
       appInput,
       toolOutputs.get_app_config,
       async ({ urn }) => ({ config: await this.appConfig.getAppConfig(castAppUrn(urn)) }),
