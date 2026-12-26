@@ -65,7 +65,7 @@
         "semver": "^7.8.6",
         "slugify": "^1.6.9",
         "swagger-ui-dist": "^5.36.0",
-        "systeminformation": "^5.33.34",
+        "systeminformation": "^6.3.1",
         "validator": "^13.15.35",
         "web-push": "^3.6.7",
         "winston": "^3.19.0",
@@ -2709,7 +2709,7 @@
 
     "system-architecture": ["system-architecture@1.0.0", "", {}, "sha512-0OJWD12D7XX3KUg1DYkMaTTjSTo2k/mhIYI3HlBlceXSMcJhW/1qO735fPKS5prcyjvn57Ub151vvASYXpQrEw=="],
 
-    "systeminformation": ["systeminformation@5.33.34", "", { "os": "!aix", "bin": { "systeminformation": "lib/cli.js" } }, "sha512-BZiyKcaViToXdvv29HerUu0KMaT1oCv4Z4pX93W6ev3SRDvLEVYnVWVH7FIEb720lypG6fes7jElG1Wyfyk8QA=="],
+    "systeminformation": ["systeminformation@6.3.1", "", { "os": "!aix", "bin": { "systeminformation": "dist/cli.js" } }, "sha512-hgfojFIBOsYwhwOpaQ+dMGXijoHx0sjA2VAb3tjIsUHzuaDdBp0VmBNiorb9Bsx8Wn98bkZ9KZBEgIOy4Z7fQQ=="],
 
     "tagged-tag": ["tagged-tag@1.0.0", "", {}, "sha512-yEFYrVhod+hdNyx7g5Bnkkb0G6si8HJurOoOEgC8B/O0uXLHlaey/65KRv6cuWBNhBgHKAROVpc7QyYqE5gFng=="],
 
