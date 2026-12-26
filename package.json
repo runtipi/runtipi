@@ -2,7 +2,7 @@
   "name": "runtipi",
   "version": "4.1.0",
   "description": "",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "workspaces": {
     "catalog": {
       "arktype": "^2.2.10"
@@ -38,13 +38,13 @@
   "license": "GNU General Public License v3.0",
   "devDependencies": {
     "@hey-api/openapi-ts": "^0.99.0",
-    "@playwright/test": "^1.66.0",
-    "@types/bun": "^1.4.5",
+    "@playwright/test": "^1.66.1",
+    "@types/bun": "^1.5.0",
     "@types/pg": "^8.23.1",
     "dotenv": "^18.0.10",
     "lefthook": "^2.3.3",
-    "turbo": "^2.11.16",
-    "oxlint": "^1.98.0"
+    "turbo": "^2.11.17",
+    "oxlint": "^1.99.0"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4"
