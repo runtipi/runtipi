@@ -149,3 +149,49 @@ test('reports failed production recovery when the existing checkout cannot be re
   await expect(helpers.pullRepo(repoUrl, 'store')).resolves.toMatchObject({ success: false });
   expect(await fs.promises.readFile(path.join(dataDir, 'repos', 'store', 'config.json'), 'utf8')).toBe('saved config');
 });
+
+test('keeps the existing app store when both the production refresh and the re-clone fail', async () => {
+  const { helpers, dataDir, configuration } = await setup();
+  configuration.get.calledWith('__prod__').mockReturnValue(true);
+  await publishStore(path.join(dataDir, 'remote'), 'saved config');
+  await helpers.cloneRepo(repoUrl, 'store');
+  server.use(http.get(`${repoUrl}/info/refs`, () => new HttpResponse(null, { status: 503 })));
+
+  await expect(helpers.pullRepo(repoUrl, 'store')).resolves.toEqual({ success: false, message: expect.stringContaining('503') });
+
+  await expect(fs.promises.readFile(path.join(dataDir, 'repos', 'store', 'config.json'), 'utf8')).resolves.toBe('saved config');
+  await expect(fs.promises.readdir(path.join(dataDir, 'repos'))).resolves.toEqual(['store']);
+});
+
+test.each([
+  { name: 'the fetch fails', breakCheckout: () => vi.spyOn(git, 'fetch').mockRejectedValueOnce(new Error('Broken checkout')) },
+  { name: 'there is no current branch', breakCheckout: () => vi.spyOn(git, 'currentBranch').mockResolvedValueOnce(undefined) },
+])('replaces the production checkout with a fresh clone when $name', async ({ breakCheckout }) => {
+  const { helpers, dataDir, configuration } = await setup();
+  configuration.get.calledWith('__prod__').mockReturnValue(true);
+  const remoteDir = path.join(dataDir, 'remote');
+  await publishStore(remoteDir, 'saved config');
+  await helpers.cloneRepo(repoUrl, 'store');
+  await publishStore(remoteDir, 'updated config');
+  const spy = breakCheckout();
+  onTestFinished(() => spy.mockRestore());
+
+  await expect(helpers.pullRepo(repoUrl, 'store')).resolves.toEqual({ success: true, message: '' });
+
+  await expect(fs.promises.readFile(path.join(dataDir, 'repos', 'store', 'config.json'), 'utf8')).resolves.toBe('updated config');
+  await expect(fs.promises.readdir(path.join(dataDir, 'repos'))).resolves.toEqual(['store']);
+});
+
+test('removes the fresh clone when the old production checkout cannot be removed', async () => {
+  const { helpers, dataDir, configuration, filesystem } = await setup();
+  configuration.get.calledWith('__prod__').mockReturnValue(true);
+  await publishStore(path.join(dataDir, 'remote'), 'saved config');
+  await helpers.cloneRepo(repoUrl, 'store');
+  vi.spyOn(git, 'fetch').mockRejectedValueOnce(new Error('Broken checkout'));
+  vi.spyOn(filesystem, 'removeDirectory').mockResolvedValueOnce(false);
+
+  await expect(helpers.pullRepo(repoUrl, 'store')).resolves.toMatchObject({ success: false });
+
+  await expect(fs.promises.readFile(path.join(dataDir, 'repos', 'store', 'config.json'), 'utf8')).resolves.toBe('saved config');
+  await expect(fs.promises.readdir(path.join(dataDir, 'repos'))).resolves.toEqual(['store']);
+});

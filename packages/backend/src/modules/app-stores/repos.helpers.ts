@@ -116,6 +116,32 @@ export class ReposHelpers {
   }
 
   /**
+   * Replace a checkout with a fresh clone, keeping the old one if the clone fails
+   *
+   * @param {string} repoUrl
+   */
+  private async recloneRepo(repoUrl: string, slug: string) {
+    const { dataDir } = this.configuration.get('directories');
+    const stagingId = `.reclone-${crypto.randomUUID()}`;
+    const stagingPath = path.join(dataDir, 'repos', stagingId);
+
+    try {
+      const cloned = await this.cloneRepo(repoUrl, stagingId);
+      if (!cloned.success) return cloned;
+
+      const removed = await this.deleteRepo(slug);
+      if (!removed.success) return removed;
+
+      await fs.promises.rename(stagingPath, path.join(dataDir, 'repos', slug));
+      return cloned;
+    } catch (err) {
+      return this.handleRepoError(err);
+    } finally {
+      if (await this.filesystem.pathExists(stagingPath)) await this.filesystem.removeDirectory(stagingPath);
+    }
+  }
+
+  /**
    * Given a repo url, pull it to the repos folder if it exists
    *
    * @param {string} repoUrl
@@ -144,9 +170,7 @@ export class ReposHelpers {
       });
       if (!currentBranch) {
         this.logger.warn(`No current branch found for repo ${repoUrl}. Deleting and re-cloning.`);
-        const removed = await this.deleteRepo(slug);
-        if (!removed.success) return removed;
-        return this.cloneRepo(repoUrl, slug);
+        return this.recloneRepo(repoUrl, slug);
       }
       const remoteBranchRef = `origin/${currentBranch}`;
 
@@ -186,9 +210,7 @@ export class ReposHelpers {
     } catch (error) {
       if (!this.configuration.get('__prod__')) return this.handleRepoError(error);
 
-      const removed = await this.deleteRepo(slug);
-      if (!removed.success) return removed;
-      return this.cloneRepo(repoUrl, slug);
+      return this.recloneRepo(repoUrl, slug);
     }
   }
 
