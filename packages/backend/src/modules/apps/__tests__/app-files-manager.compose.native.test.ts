@@ -101,3 +101,22 @@ test('supports an operator-linked generated Compose file', async () => {
   await expect(fs.promises.readFile(operatorFile, 'utf8')).resolves.toBe('services: {}\n');
   expect((await fs.promises.stat(operatorFile)).mode & 0o777).toBe(0o600);
 });
+
+test('returns raw source YAML with resolved merge keys', async () => {
+  const { manager, appUrn, appInstalledDir } = await setup();
+  const source = `x-runtipi:
+  schema_version: 2
+services:
+  app: &app
+    image: example:latest
+  worker:
+    <<: *app
+`;
+  await fs.promises.mkdir(appInstalledDir, { recursive: true });
+  await fs.promises.writeFile(path.join(appInstalledDir, 'docker-compose.yml'), source);
+
+  const result = await manager.getSourceDockerComposeYaml(appUrn);
+
+  expect(result.raw).toBe(source);
+  expect(result.content).toMatchObject({ services: { worker: { image: 'example:latest' } } });
+});

@@ -169,7 +169,8 @@ export class AppFilesManager {
         throw new Error(`Invalid ${APP_REL_COMPOSE_FILENAME} format for app ${appUrn}.`);
       }
 
-      return { path: appYamlPath, content: compose };
+      const raw = await this.filesystem.readTextFile(appYamlPath);
+      return { path: appYamlPath, content: compose, raw };
     }
 
     // 2. Fallback to legacy source: docker-compose.json
@@ -186,13 +187,13 @@ export class AppFilesManager {
           throw new Error(`Invalid docker-compose.json format for app ${appUrn}.`);
         }
 
-        return { path: dockerComposeLegacyPath, content: compose };
+        return { path: dockerComposeLegacyPath, content: compose, raw: null };
       }
     } catch (error) {
       this.logger.error(`Error getting docker-compose.json for installed app ${appUrn}:`, error);
     }
 
-    return { path: appYamlPath, content: null };
+    return { path: appYamlPath, content: null, raw: null };
   }
 
   /**

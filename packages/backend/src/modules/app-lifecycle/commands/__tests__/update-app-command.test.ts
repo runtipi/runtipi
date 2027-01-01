@@ -60,6 +60,7 @@ const createCommand = (
       schemaVersion: 2,
       services: [{ name: 'app', image: 'nginx:latest', isMain: true, internalPort: 80 }],
     }),
+    raw: null,
   });
   appFilesManager.getSourceDockerComposeYaml.mockResolvedValue({
     path: '/data/apps/test/docker-compose.yml',
@@ -67,6 +68,7 @@ const createCommand = (
       schemaVersion: 2,
       services: [{ name: 'app', image: 'nginx:latest', isMain: true, internalPort: 80 }],
     }),
+    raw: null,
   });
   appFilesManager.getInstalledAppInfo.mockResolvedValue(fromPartial({ exposable: true, port: 8080, tipi_version: 2 }));
   appFilesManager.getAppPaths.mockReturnValue({ appDataDir: '/data/app-data/test', appInstalledDir: '/data/apps/test' });
@@ -191,8 +193,16 @@ test('keeps the original subnet in the database and restored compose when final 
       { name: 'worker', image: 'nginx:latest' },
     ],
   });
-  marketplaceService.getSourceDockerComposeYaml.mockResolvedValue({ path: '/app/apps/test/docker-compose.yml', content: multiServiceCompose });
-  appFilesManager.getSourceDockerComposeYaml.mockResolvedValue({ path: '/data/apps/test/docker-compose.yml', content: multiServiceCompose });
+  marketplaceService.getSourceDockerComposeYaml.mockResolvedValue({
+    path: '/app/apps/test/docker-compose.yml',
+    content: multiServiceCompose,
+    raw: null,
+  });
+  appFilesManager.getSourceDockerComposeYaml.mockResolvedValue({
+    path: '/data/apps/test/docker-compose.yml',
+    content: multiServiceCompose,
+    raw: null,
+  });
   appHelpers.generateEnvFile.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('target environment unavailable'));
 
   const result = await command.execute(appUrn, {});

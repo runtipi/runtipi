@@ -5540,6 +5540,9 @@
             "pattern": "^[a-z0-9-]+$",
             "maxLength": 50,
             "minLength": 1
+          },
+          "rawConfig": {
+            "type": "string"
           }
         },
         "required": [
@@ -5776,6 +5779,9 @@
               "x-runtipi"
             ],
             "additionalProperties": {}
+          },
+          "rawConfig": {
+            "type": "string"
           }
         },
         "required": [

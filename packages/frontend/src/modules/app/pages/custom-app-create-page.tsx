@@ -10,6 +10,7 @@ import type { TranslatableError } from '@/types/error.types';
 import { useEffect, useState } from 'react';
 import { type } from 'arktype';
 import { useMultiServiceStore } from '@/stores/multiServiceStore';
+import { buildComposeSource } from '@/utils/compose-source';
 
 const RESERVED_APP_NAMES = ['create'];
 
@@ -18,7 +19,7 @@ export default () => {
   const navigate = useNavigate();
   const [appName, setAppName] = useState('');
   const [appNameError, setAppNameError] = useState<string>();
-  const { composeExtras, setComposeExtras } = useMultiServiceStore();
+  const { composeExtras, setComposeExtras, sourceYaml, setSourceYaml } = useMultiServiceStore();
 
   const appNameSchema = type('string').narrow((name, ctx) => {
     if (name.length < 1) return ctx.reject({ message: t('CUSTOM_APP_NAME_REQUIRED') });
@@ -42,7 +43,8 @@ export default () => {
 
   useEffect(() => {
     setComposeExtras({});
-  }, [setComposeExtras]);
+    setSourceYaml(null);
+  }, [setComposeExtras, setSourceYaml]);
 
   const onSubmit = (data: typeof dynamicComposeSchemaYaml.infer) => {
     const validation = appNameSchema(appName);
@@ -51,7 +53,14 @@ export default () => {
       return;
     }
 
-    createCustomApp.mutate({ body: { config: data, name: appName } });
+    const config = data;
+    createCustomApp.mutate({
+      body: {
+        config,
+        name: appName,
+        ...(sourceYaml ? { rawConfig: buildComposeSource(sourceYaml, config) } : {}),
+      },
+    });
   };
 
   return (

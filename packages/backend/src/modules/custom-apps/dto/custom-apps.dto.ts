@@ -7,6 +7,7 @@ export const createCustomAppSchema = type({
     .lessThanLength(51)
     .moreThanLength(0),
   config: dynamicComposeSchemaYaml,
+  rawConfig: 'string?',
 });
 
 export class CreateCustomAppDto extends createArkDto(createCustomAppSchema, {
@@ -23,6 +24,7 @@ export class CreateCustomAppResponseDto extends createArkDto(createCustomAppResp
 
 export const updateCustomAppSchema = type({
   config: dynamicComposeSchemaYaml,
+  rawConfig: 'string?',
 });
 
 export class UpdateCustomAppDto extends createArkDto(updateCustomAppSchema, {

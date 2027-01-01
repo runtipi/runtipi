@@ -12,8 +12,33 @@ import { MarketplaceService } from '@/modules/marketplace/marketplace.service';
 import { TranslatableError } from '@/common/error/translatable-error';
 import { createAppUrn } from '@/common/helpers/app-helpers';
 import { faker } from '@faker-js/faker';
+import { parseComposeYaml } from '@runtipi/common/schemas';
 import { fromAny, fromPartial } from '@total-typescript/shoehorn';
 import * as yaml from 'yaml';
+
+const composeWithExtensions = `x-db-env: &db_env
+  POSTGRES_USER: app_user
+  POSTGRES_DB: app_db
+
+x-runtipi:
+  schema_version: 2
+
+services:
+  web: &app
+    image: app:latest
+    environment:
+      <<: *db_env
+      DB_HOST: db
+    x-runtipi:
+      is_main: true
+      internal_port: 3000
+  worker:
+    <<: *app
+    command: worker --queue default
+  db:
+    image: postgres:14
+    environment: *db_env
+`;
 
 describe('AppConfigService', () => {
   let service: AppConfigService;
@@ -60,10 +85,20 @@ describe('AppConfigService', () => {
   });
 
   describe('getAppConfig', () => {
-    it('should return JSON-stringified config when file exists', async () => {
+    it('should return raw YAML when available', async () => {
+      const parsedContent = { version: '3', services: { app: { image: 'test' } } };
+      const raw = 'version: "3"\nservices:\n  app:\n    image: test\n';
+      mockAppFilesManager.getSourceDockerComposeYaml.mockResolvedValue(fromPartial({ content: parsedContent, raw }));
+
+      const result = await service.getAppConfig(mockAppUrn);
+
+      expect(result).toBe(raw);
+    });
+
+    it('should return JSON-stringified config when raw YAML is unavailable', async () => {
       // Arrange
       const parsedContent = { version: '3', services: { app: { image: 'test' } } };
-      mockAppFilesManager.getSourceDockerComposeYaml.mockResolvedValue(fromPartial({ content: parsedContent }));
+      mockAppFilesManager.getSourceDockerComposeYaml.mockResolvedValue(fromPartial({ content: parsedContent, raw: null }));
 
       // Act
       const result = await service.getAppConfig(mockAppUrn);
@@ -106,7 +141,7 @@ describe('AppConfigService', () => {
       await service.updateAppConfig(mockAppUrn, { config: configContent });
 
       // Assert
-      expect(mockFilesystem.writeTextFile).toHaveBeenCalledWith(mockConfigPath, configContent);
+      expect(mockFilesystem.writeTextFile).toHaveBeenCalledWith(mockConfigPath, configContent, { appendEol: false });
       expect(mockLogger.info).toHaveBeenCalledWith(`App ${mockAppUrn} config updated successfully`);
     });
 
@@ -116,6 +151,36 @@ describe('AppConfigService', () => {
 
       // Act & Assert
       await expect(service.updateAppConfig(mockAppUrn, { config: 'test' })).rejects.toThrow(TranslatableError);
+    });
+
+    it('should preserve YAML extensions when writing a flattened config', async () => {
+      const incomingConfig = JSON.parse(JSON.stringify(parseComposeYaml(composeWithExtensions)));
+      incomingConfig.services.db.image = 'postgres:15';
+      const flattenedConfig = yaml.stringify(incomingConfig, { nullStr: '' });
+      mockAppsRepository.getAppByUrn.mockResolvedValue(fromPartial({ id: faker.number.int(), appName: 'test-app', appStoreSlug: 'test-store' }));
+      mockFilesystem.readTextFile.mockResolvedValue(composeWithExtensions);
+      mockFilesystem.writeTextFile.mockResolvedValue(true);
+
+      await service.updateAppConfig(mockAppUrn, { config: flattenedConfig });
+
+      const writtenConfig = mockFilesystem.writeTextFile.mock.calls.find(([filePath]) => filePath === mockConfigPath)?.[1] ?? '';
+      expect(flattenedConfig).not.toContain('&db_env');
+      expect(writtenConfig).toContain('&db_env');
+      expect(writtenConfig).toContain('<<: *db_env');
+      expect(writtenConfig).toContain('&app');
+      expect(writtenConfig).toContain('<<: *app');
+      expect(parseComposeYaml(writtenConfig)).toEqual(incomingConfig);
+    });
+
+    it('should write incoming YAML with extensions verbatim', async () => {
+      const configContent = composeWithExtensions.replace('postgres:14', 'postgres:15');
+      mockAppsRepository.getAppByUrn.mockResolvedValue(fromPartial({ id: faker.number.int(), appName: 'test-app', appStoreSlug: 'test-store' }));
+      mockFilesystem.readTextFile.mockResolvedValue(composeWithExtensions);
+      mockFilesystem.writeTextFile.mockResolvedValue(true);
+
+      await service.updateAppConfig(mockAppUrn, { config: configContent });
+
+      expect(mockFilesystem.writeTextFile).toHaveBeenCalledWith(mockConfigPath, configContent, { appendEol: false });
     });
 
     it('should throw TranslatableError with APP_ERROR_INVALID_CONFIG for invalid YAML', async () => {
@@ -274,6 +339,48 @@ describe('AppConfigService', () => {
       // Assert
       expect(result.templateVersion).toBe(1);
     });
+    it('should compare and display raw YAML when both sources provide it', async () => {
+      const localRaw = composeWithExtensions;
+      const templateRaw = localRaw + '\n';
+      const content = parseComposeYaml(localRaw);
+      const mockApp = fromPartial({
+        id: faker.number.int(),
+        appName: 'test-app',
+        appStoreSlug: 'test-store',
+        templateUrn: 'template:test-store',
+        templateVersion: 1,
+      });
+      mockAppsRepository.getAppByUrn.mockResolvedValue(fromAny(mockApp));
+      mockAppFilesManager.getSourceDockerComposeYaml.mockResolvedValue(fromAny({ content, raw: localRaw }));
+      mockMarketplaceService.getSourceDockerComposeYaml.mockResolvedValue(fromAny({ content, raw: templateRaw }));
+
+      const result = await service.getTemplateDiff(mockAppUrn);
+
+      expect(result.hasChanges).toBe(true);
+      expect(result.current).toBe(localRaw);
+      expect(result.template).toBe(templateRaw);
+    });
+
+    it('should return no changes when raw YAML is identical', async () => {
+      const raw = composeWithExtensions;
+      const content = parseComposeYaml(raw);
+      const mockApp = fromPartial({
+        id: faker.number.int(),
+        appName: 'test-app',
+        appStoreSlug: 'test-store',
+        templateUrn: 'template:test-store',
+        templateVersion: 1,
+      });
+      mockAppsRepository.getAppByUrn.mockResolvedValue(fromAny(mockApp));
+      mockAppFilesManager.getSourceDockerComposeYaml.mockResolvedValue(fromAny({ content, raw }));
+      mockMarketplaceService.getSourceDockerComposeYaml.mockResolvedValue(fromAny({ content, raw }));
+
+      const result = await service.getTemplateDiff(mockAppUrn);
+
+      expect(result.hasChanges).toBe(false);
+      expect(result.current).toBeUndefined();
+      expect(result.template).toBeUndefined();
+    });
   });
 
   describe('syncWithTemplate', () => {
@@ -298,7 +405,7 @@ describe('AppConfigService', () => {
 
       // Assert
       expect(mockFilesystem.writeTextFile).toHaveBeenCalledWith(expect.stringContaining('docker-compose.yml.backup.'), 'old-config');
-      expect(mockFilesystem.writeTextFile).toHaveBeenCalledWith(mockConfigPath, templateConfig);
+      expect(mockFilesystem.writeTextFile).toHaveBeenCalledWith(mockConfigPath, templateConfig, { appendEol: false });
       expect(mockAppsRepository.updateAppById).toHaveBeenCalledWith(42, {
         lastTemplateSyncAt: expect.any(Number),
         templateVersion: 1,
@@ -312,6 +419,49 @@ describe('AppConfigService', () => {
 
       // Act & Assert
       await expect(service.syncWithTemplate(mockAppUrn)).rejects.toThrow(TranslatableError);
+    });
+
+    it('should write raw template YAML verbatim when syncing', async () => {
+      const templateRaw = composeWithExtensions;
+      const templateConfig = JSON.parse(JSON.stringify(parseComposeYaml(templateRaw)));
+      const mockApp = fromPartial({
+        id: 42,
+        appName: 'test-app',
+        appStoreSlug: 'test-store',
+        templateUrn: 'template:test-store',
+        templateVersion: 1,
+      });
+      mockAppsRepository.getAppByUrn.mockResolvedValue(fromAny(mockApp));
+      mockMarketplaceService.getSourceDockerComposeYaml.mockResolvedValue(fromAny({ content: templateConfig, raw: templateRaw }));
+      mockFilesystem.readTextFile.mockResolvedValue('old-config');
+      mockFilesystem.writeTextFile.mockResolvedValue(true);
+      mockAppsRepository.updateAppById.mockResolvedValue(fromAny(mockApp));
+
+      await service.syncWithTemplate(mockAppUrn);
+
+      expect(mockFilesystem.writeTextFile).toHaveBeenCalledWith(mockConfigPath, templateRaw, { appendEol: false });
+    });
+
+    it('should not patch a raw template onto the anchored local file', async () => {
+      const templateRaw = yaml.stringify(JSON.parse(JSON.stringify(parseComposeYaml(composeWithExtensions))), { nullStr: '' });
+      const templateConfig = parseComposeYaml(templateRaw);
+      const mockApp = fromPartial({
+        id: 42,
+        appName: 'test-app',
+        appStoreSlug: 'test-store',
+        templateUrn: 'template:test-store',
+        templateVersion: 1,
+      });
+      mockAppsRepository.getAppByUrn.mockResolvedValue(fromAny(mockApp));
+      mockMarketplaceService.getSourceDockerComposeYaml.mockResolvedValue(fromAny({ content: templateConfig, raw: templateRaw }));
+      mockFilesystem.readTextFile.mockResolvedValue(composeWithExtensions);
+      mockFilesystem.writeTextFile.mockResolvedValue(true);
+      mockAppsRepository.updateAppById.mockResolvedValue(fromAny(mockApp));
+
+      await service.syncWithTemplate(mockAppUrn);
+
+      expect(templateRaw).not.toContain('&db_env');
+      expect(mockFilesystem.writeTextFile).toHaveBeenCalledWith(mockConfigPath, templateRaw, { appendEol: false });
     });
 
     it('should throw TranslatableError when app has no template', async () => {
@@ -408,7 +558,7 @@ describe('AppConfigService', () => {
 
       // Assert
       const expectedYaml = yaml.stringify(templateConfig, { nullStr: '' });
-      expect(mockFilesystem.writeTextFile).toHaveBeenCalledWith(mockConfigPath, expectedYaml);
+      expect(mockFilesystem.writeTextFile).toHaveBeenCalledWith(mockConfigPath, expectedYaml, { appendEol: false });
     });
 
     it('should preserve empty named volumes without writing null when syncing object template content', async () => {
@@ -434,8 +584,11 @@ describe('AppConfigService', () => {
         expect.stringContaining(`volumes:
   nginx_logs:
 `),
+        { appendEol: false },
       );
-      expect(mockFilesystem.writeTextFile).not.toHaveBeenCalledWith(mockConfigPath, expect.stringContaining('nginx_logs: null'));
+      expect(mockFilesystem.writeTextFile).not.toHaveBeenCalledWith(mockConfigPath, expect.stringContaining('nginx_logs: null'), {
+        appendEol: false,
+      });
     });
 
     it('should extract template version from x-runtipi schema_version when syncing', async () => {

@@ -737,6 +737,7 @@ export type CreateCustomAppDto = {
         } | undefined;
     };
     name: string;
+    rawConfig?: string;
 };
 
 export type CreateCustomAppResponseDto = {
@@ -868,6 +869,7 @@ export type UpdateCustomAppDto = {
             [key: string]: unknown;
         } | undefined;
     };
+    rawConfig?: string;
 };
 
 export type UpdateAppMetadataDto = {

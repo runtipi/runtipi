@@ -29,7 +29,7 @@ export class CustomAppController {
   @UseGuards(AuthGuard)
   @ApiResponse({})
   async updateCustomApp(@Param('urn') appUrn: string, @Body() body: UpdateCustomAppDto) {
-    return await this.customAppService.updateCustomApp(castAppUrn(appUrn), body.config);
+    return await this.customAppService.updateCustomApp(castAppUrn(appUrn), body.config, body.rawConfig);
   }
 
   @Post(':urn/image')

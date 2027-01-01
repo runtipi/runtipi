@@ -1,4 +1,4 @@
-import { dynamicComposeSchemaYaml, convertLegacyToYaml, convertYamlToLegacy } from '@runtipi/common/schemas';
+import { alignComposeToOriginal, dynamicComposeSchemaYaml, convertLegacyToYaml, convertYamlToLegacy } from '@runtipi/common/schemas';
 import { useEffect, useState, useCallback } from 'react';
 import { useMultiServiceStore } from '@/stores/multiServiceStore';
 import CodeMirror from '@uiw/react-codemirror';
@@ -12,6 +12,7 @@ import { deepClean } from '@/utils/objects';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/tabs';
 import betterAjvErrors from 'better-ajv-errors';
 import { composeEditorJsonSchema, validateComposeEditorJson } from './compose-editor-schema';
+import { buildComposeSource } from '@/utils/compose-source';
 
 type Props = {
   onChange: (value: string, format: 'yaml' | 'json', error?: string) => void;
@@ -20,7 +21,7 @@ type Props = {
 
 export const ComposeEditor = ({ onChange, initialFormat = 'yaml' }: Props) => {
   const { t } = useTranslation();
-  const { services, composeExtras, setIsDirty, isDirty: isDirtyStore } = useMultiServiceStore();
+  const { services, composeExtras, sourceYaml, setIsDirty, isDirty: isDirtyStore } = useMultiServiceStore();
   const [error, setError] = useState<string | undefined>(undefined);
   const [format, setFormat] = useState<'yaml' | 'json'>(initialFormat);
 
@@ -35,7 +36,8 @@ export const ComposeEditor = ({ onChange, initialFormat = 'yaml' }: Props) => {
 
   const [yamlValue, setYamlValue] = useState<string>(() => {
     try {
-      return stringify(getCanonicalStoreYamlObject(), { nullStr: '' });
+      const canonical = getCanonicalStoreYamlObject();
+      return sourceYaml ? buildComposeSource(sourceYaml, canonical) : stringify(canonical, { nullStr: '' });
     } catch (e) {
       console.error('Failed to init yaml', e);
       return '';
@@ -63,8 +65,8 @@ export const ComposeEditor = ({ onChange, initialFormat = 'yaml' }: Props) => {
         }
 
         if (currentFormat === 'yaml') {
-          const editorObj = deepClean(parse(currentVal));
-          const storeYaml = getCanonicalStoreYamlObject();
+          const editorObj = deepClean(parse(currentVal, { merge: true }));
+          const storeYaml = deepClean(alignComposeToOriginal(editorObj, getCanonicalStoreYamlObject()));
           const isDirty = JSON.stringify(editorObj) !== JSON.stringify(storeYaml);
 
           setIsDirty(isDirty);
@@ -90,7 +92,7 @@ export const ComposeEditor = ({ onChange, initialFormat = 'yaml' }: Props) => {
       if (newValue) {
         try {
           if (currentFormat === 'yaml') {
-            const parsedValue = parse(newValue);
+            const parsedValue = parse(newValue, { merge: true });
             const res = dynamicComposeSchemaYaml(parsedValue);
 
             if (res instanceof type.errors) {
@@ -166,7 +168,7 @@ export const ComposeEditor = ({ onChange, initialFormat = 'yaml' }: Props) => {
 
     try {
       if (newFormat === 'json') {
-        const parsedYaml = parse(yamlValue);
+        const parsedYaml = parse(yamlValue, { merge: true });
         const legacy = convertYamlToLegacy(parsedYaml);
         const { schemaVersion: _, ...rest } = legacy;
         const newJson = JSON.stringify(rest, null, 2);
@@ -177,7 +179,7 @@ export const ComposeEditor = ({ onChange, initialFormat = 'yaml' }: Props) => {
       } else {
         const parsedJson = JSON.parse(jsonValue);
         const legacyInput = { ...parsedJson, schemaVersion: 2 };
-        const parsedYaml = parse(yamlValue) as Record<string, unknown>;
+        const parsedYaml = parse(yamlValue, { merge: true }) as Record<string, unknown>;
         const yamlExtras = Object.fromEntries(Object.entries(parsedYaml).filter(([key]) => key !== 'services' && key !== 'x-runtipi'));
         const yamlObj = { ...convertLegacyToYaml(legacyInput), ...yamlExtras };
         const newYaml = stringify(yamlObj, { nullStr: '' });
