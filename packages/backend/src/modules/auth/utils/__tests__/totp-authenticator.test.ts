@@ -1,10 +1,32 @@
 import { createHmac } from 'node:crypto';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TotpAuthenticator } from '../totp-authenticator';
 
 afterEach(() => vi.useRealTimers());
 
 describe('TotpAuthenticator', () => {
+  const STEP_MS = 30_000;
+
+  // Fixed fake clock, so token generation and check run at the same instant and
+  // timestep rollovers can never change the expected offsets (otplib defaults
+  // `epoch: Date.now()` per call). Pinned 5s into a step, away from the boundary.
+  const FIXED_EPOCH = 1_700_000_015_000; // 5s into step 56_666_667 — far from any rollover
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(FIXED_EPOCH);
+  });
+
+  // Generate a token for a specific timestep offset relative to the fixed clock.
+  // create() does not inherit options, so allOptions() supplies the existing configuration.
+  const tokenForStepOffset = (secret: string, offset: number): string => {
+    const currentStep = Math.floor(Date.now() / STEP_MS);
+    return TotpAuthenticator.create({
+      ...TotpAuthenticator.allOptions(),
+      epoch: (currentStep + offset) * STEP_MS,
+    }).generate(secret);
+  };
+
   it('accepts existing ten-byte secrets with the same six-digit tokens', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
@@ -29,5 +51,35 @@ describe('TotpAuthenticator', () => {
     expect(uri.hostname).toBe('totp');
     expect(uri.searchParams.get('secret')).toBe(secret);
     expect(uri.searchParams.get('issuer')).toBe('Runtipi');
+  });
+
+  it('accepts the code for the current timestep', () => {
+    const secret = TotpAuthenticator.generateSecret();
+
+    expect(TotpAuthenticator.check(tokenForStepOffset(secret, 0), secret)).toBe(true);
+  });
+
+  it('accepts the code from the previous timestep as a grace period', () => {
+    const secret = TotpAuthenticator.generateSecret();
+
+    expect(TotpAuthenticator.check(tokenForStepOffset(secret, -1), secret)).toBe(true);
+  });
+
+  it('accepts the code from the next timestep as a grace period', () => {
+    const secret = TotpAuthenticator.generateSecret();
+
+    expect(TotpAuthenticator.check(tokenForStepOffset(secret, 1), secret)).toBe(true);
+  });
+
+  it('rejects the code from two timesteps back', () => {
+    const secret = TotpAuthenticator.generateSecret();
+
+    expect(TotpAuthenticator.check(tokenForStepOffset(secret, -2), secret)).toBe(false);
+  });
+
+  it('rejects the code from two timesteps ahead', () => {
+    const secret = TotpAuthenticator.generateSecret();
+
+    expect(TotpAuthenticator.check(tokenForStepOffset(secret, 2), secret)).toBe(false);
   });
 });
