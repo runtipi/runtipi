@@ -11,6 +11,8 @@ import http from 'isomorphic-git/http/node';
 
 @Injectable()
 export class ReposHelpers {
+  private readonly pendingCleanup: string[] = [];
+
   constructor(
     private readonly logger: LoggerService,
     private readonly configuration: ConfigurationService,
@@ -115,29 +117,45 @@ export class ReposHelpers {
     }
   }
 
-  /**
-   * Replace a checkout with a fresh clone, keeping the old one if the clone fails
-   *
-   * @param {string} repoUrl
-   */
+  private async discardCheckout(dir: string) {
+    if (!(await this.filesystem.removeDirectory(dir))) this.pendingCleanup.push(dir);
+  }
+
+  private async replaceCheckout(repoPath: string, stagingPath: string) {
+    const backupPath = `${stagingPath}.previous`;
+    await fs.promises.rename(repoPath, backupPath);
+
+    try {
+      await fs.promises.rename(stagingPath, repoPath);
+    } catch (installError) {
+      try {
+        await fs.promises.rename(backupPath, repoPath);
+      } catch (rollbackError) {
+        throw new AggregateError([installError, rollbackError], `Failed to restore ${repoPath}. Original checkout retained at ${backupPath}`);
+      }
+      throw installError;
+    }
+
+    await this.discardCheckout(backupPath);
+  }
+
   private async recloneRepo(repoUrl: string, slug: string) {
     const { dataDir } = this.configuration.get('directories');
+    const reposDir = path.join(dataDir, 'repos');
     const stagingId = `.reclone-${crypto.randomUUID()}`;
-    const stagingPath = path.join(dataDir, 'repos', stagingId);
+    const stagingPath = path.join(reposDir, stagingId);
 
     try {
       const cloned = await this.cloneRepo(repoUrl, stagingId);
       if (!cloned.success) return cloned;
 
-      const removed = await this.deleteRepo(slug);
-      if (!removed.success) return removed;
-
-      await fs.promises.rename(stagingPath, path.join(dataDir, 'repos', slug));
+      await git.resolveRef({ fs, dir: stagingPath, ref: 'HEAD' });
+      await this.replaceCheckout(path.join(reposDir, slug), stagingPath);
       return cloned;
     } catch (err) {
       return this.handleRepoError(err);
     } finally {
-      if (await this.filesystem.pathExists(stagingPath)) await this.filesystem.removeDirectory(stagingPath);
+      await this.discardCheckout(stagingPath);
     }
   }
 
@@ -148,6 +166,9 @@ export class ReposHelpers {
    */
   public async pullRepo(repoUrl: string, slug: string) {
     try {
+      const pending = this.pendingCleanup.shift();
+      if (pending) await this.discardCheckout(pending);
+
       const cloned = await this.cloneRepo(repoUrl, slug);
       if (!cloned.success) return cloned;
 
@@ -169,7 +190,7 @@ export class ReposHelpers {
         fullname: false,
       });
       if (!currentBranch) {
-        this.logger.warn(`No current branch found for repo ${repoUrl}. Deleting and re-cloning.`);
+        this.logger.warn(`No current branch found for repo ${repoUrl}. Re-cloning.`);
         return this.recloneRepo(repoUrl, slug);
       }
       const remoteBranchRef = `origin/${currentBranch}`;
