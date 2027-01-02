@@ -8,6 +8,7 @@ import { LoggerService } from '@/core/logger/logger.service';
 import type { AgentIdentity } from '@/modules/agent-credentials/agent-credentials.service';
 import { ToolRegistry } from '../tool-registry';
 import { AppsService } from '@/modules/apps/apps.service';
+import { AppLifecycleService } from '@/modules/app-lifecycle/app-lifecycle.service';
 import { MarketplaceService } from '@/modules/marketplace/marketplace.service';
 import { ConfigurationService } from '@/core/config/configuration.service';
 import { AppFilesManager } from '@/modules/apps/app-files-manager';
@@ -20,6 +21,7 @@ const identity = fromPartial<AgentIdentity>({ user: { id: 42, username: 'agent-o
 
 describe('app tools through the SDK client', () => {
   let apps: ReturnType<typeof mock<AppsService>>;
+  let lifecycle: ReturnType<typeof mock<AppLifecycleService>>;
   let marketplace: ReturnType<typeof mock<MarketplaceService>>;
   let config: ReturnType<typeof mock<ConfigurationService>>;
   let files: ReturnType<typeof mock<AppFilesManager>>;
@@ -33,6 +35,7 @@ describe('app tools through the SDK client', () => {
       .compile();
 
     apps = module.get(AppsService);
+    lifecycle = module.get(AppLifecycleService);
     marketplace = module.get(MarketplaceService);
     config = module.get(ConfigurationService);
     files = module.get(AppFilesManager);
@@ -110,6 +113,33 @@ describe('app tools through the SDK client', () => {
       pendingRestartInfo: { action: 'restart_app' },
     });
     expect(JSON.stringify(result)).not.toContain('private-key');
+  });
+
+  it('reports saved settings as synchronous completion with a non-pollable request ID', async () => {
+    const requestId = '60333b22-879f-4e83-8552-9039ac7c12fa';
+    lifecycle.updateAppSettings.mockResolvedValueOnce({ requestId });
+
+    const { tools } = await client.listTools();
+    const settings = tools.find((tool) => tool.name === 'update_app_settings');
+    const result = await client.callTool({
+      name: 'update_app_settings',
+      arguments: { urn: 'bookstack:store', form: { port: 8412, openPort: true } },
+    });
+
+    expect(result.isError).not.toBe(true);
+    expect(result.structuredContent).toEqual({ success: true, requestId });
+    expect(settings?.description).toContain('not pollable');
+    expect(lifecycle.updateAppSettings).toHaveBeenCalledOnce();
+  });
+
+  it('does not report success if saving settings fails', async () => {
+    lifecycle.updateAppSettings.mockRejectedValueOnce(new Error('settings update failed'));
+    const result = await client.callTool({
+      name: 'update_app_settings',
+      arguments: { urn: 'bookstack:store', form: { port: 8412, openPort: true } },
+    });
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).not.toHaveProperty('success');
   });
 
   it('rejects conflicting search aliases before querying the marketplace', async () => {

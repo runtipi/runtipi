@@ -187,7 +187,7 @@ export class McpAppTools {
 
     tools.add(
       'update_app_settings',
-      'Replace runtime form settings, not the compose definition. Start with get_app.app.config, merge changes, and submit the full form object keyed by form_fields.env_variable. Restart the app if pendingRestart is true.',
+      'Replace runtime form settings, not the compose definition. Start with get_app.app.config, merge changes, and submit the full form object keyed by form_fields.env_variable. Saves synchronously and returns success and a backend requestId that is not pollable. Read get_app to inspect the saved settings; restart the app if pendingRestart is true.',
       type({
         urn: urnSchema,
         form: appFormSchema.describe(
@@ -195,7 +195,10 @@ export class McpAppTools {
         ),
       }),
       toolOutputs.update_app_settings,
-      ({ urn, form }) => this.lifecycle.updateAppSettings({ appUrn: castAppUrn(urn), form }),
+      async ({ urn, form }) => {
+        const { requestId } = await this.lifecycle.updateAppSettings({ appUrn: castAppUrn(urn), form });
+        return { success: true, requestId };
+      },
     );
 
     tools.add(

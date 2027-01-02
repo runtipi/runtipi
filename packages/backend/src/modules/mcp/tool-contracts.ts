@@ -87,7 +87,7 @@ export const toolOutputs = {
   reset_app: accepted,
   uninstall_app: accepted,
   update_app: accepted,
-  update_app_settings: type({ requestId: 'string.uuid' }),
+  update_app_settings: type({ success: 'boolean', requestId: 'string.uuid' }),
   get_app_job: type({ job: appJobSchema.or('null') }),
   cancel_app_job: type({ job: appJobSchema.or('null') }),
   get_operation: operation,

@@ -40,6 +40,8 @@ test('discovers public capabilities with valid schemas and excludes CLI recovery
       new StreamableHTTPClientTransport(new URL('http://localhost/api/mcp'), { fetch: (url, init) => handler.fetch(new Request(String(url), init)) }),
     );
     const { tools } = await client.listTools();
+    expect(client.getInstructions()).toContain('update_app_settings saves synchronously');
+    expect(client.getInstructions()).toContain('requestId is not pollable');
     const names = tools.map(({ name }) => name);
 
     expect(names).toEqual(
