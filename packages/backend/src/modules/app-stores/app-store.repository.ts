@@ -45,6 +45,13 @@ export class AppStoreRepository {
     return insertedAppStore;
   }
 
+  public async getGuestApp(appName: string, storeSlug: string) {
+    return this.databaseService.db.query.app.findFirst({
+      columns: { id: true },
+      where: and(eq(app.appName, appName), eq(app.appStoreSlug, storeSlug), eq(app.status, 'running'), eq(app.isVisibleOnGuestDashboard, true)),
+    });
+  }
+
   public async getEnabledAppStores() {
     return this.databaseService.db
       .select()

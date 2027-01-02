@@ -88,6 +88,12 @@ export class AppStoreService {
     }
   }
 
+  public async isGuestAppVisible(appName: string, storeSlug: string) {
+    if (!this.config.get('userSettings').guestDashboard) return false;
+
+    return Boolean(await this.appStoreRepository.getGuestApp(appName, storeSlug));
+  }
+
   public async getEnabledAppStores() {
     return this.appStoreRepository.getEnabledAppStores();
   }
