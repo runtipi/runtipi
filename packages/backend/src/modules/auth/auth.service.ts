@@ -16,6 +16,7 @@ import { TotpAuthenticator } from './utils/totp-authenticator';
 
 const TOTP_SESSION_EXPIRATION = 60 * 5;
 const MAX_TOTP_ATTEMPTS = 5;
+const totpSessionKey = (id: string) => `totp-session:${id}`;
 
 @Injectable()
 export class AuthService {
@@ -54,7 +55,7 @@ export class AuthService {
 
     if (user.totpEnabled) {
       const totpSessionId = crypto.randomUUID();
-      this.cache.set(totpSessionId, user.id.toString(), TOTP_SESSION_EXPIRATION);
+      this.cache.set(totpSessionKey(totpSessionId), user.id.toString(), TOTP_SESSION_EXPIRATION);
       return { totpSessionId };
     }
 
@@ -74,7 +75,12 @@ export class AuthService {
    */
   public verifyTotp = async (params: { totpSessionId: string; totpCode: string }) => {
     const { totpSessionId, totpCode } = params;
-    const userId = this.cache.get(totpSessionId);
+    if (!validator.isUUID(totpSessionId, 4)) {
+      throw new TranslatableError('AUTH_ERROR_TOTP_SESSION_NOT_FOUND');
+    }
+
+    const sessionKey = totpSessionKey(totpSessionId);
+    const userId = this.cache.get(sessionKey);
     const attemptKey = `totp-attempts:${totpSessionId}`;
 
     if (!userId) {
@@ -99,7 +105,7 @@ export class AuthService {
 
       if (attempts >= MAX_TOTP_ATTEMPTS) {
         this.cache.del(attemptKey);
-        this.cache.del(totpSessionId);
+        this.cache.del(sessionKey);
         throw new TranslatableError('AUTH_ERROR_TOTP_TOO_MANY_ATTEMPTS', {}, HttpStatus.TOO_MANY_REQUESTS);
       }
 
@@ -110,7 +116,7 @@ export class AuthService {
     const sessionId = await this.sessionManager.createSession(user.id);
 
     this.cache.del(attemptKey);
-    this.cache.del(totpSessionId);
+    this.cache.del(sessionKey);
 
     return {
       sessionId,

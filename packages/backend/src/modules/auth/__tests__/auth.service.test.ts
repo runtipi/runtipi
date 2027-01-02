@@ -16,6 +16,8 @@ describe('AuthService', () => {
   let passwordService: MockProxy<PasswordService>;
   let encryptionService: MockProxy<EncryptionService>;
 
+  const totpSessionId = crypto.randomUUID();
+
   const totpUser = {
     id: 1,
     username: 'operator@example.com',
@@ -56,12 +58,21 @@ describe('AuthService', () => {
     const result = await authService.login({ username: totpUser.username, password: 'password' });
 
     expect(result.totpSessionId).toEqual(expect.any(String));
-    expect(cacheService.set).toHaveBeenCalledWith(expect.any(String), '1', 300);
+    expect(cacheService.set).toHaveBeenCalledWith(`totp-session:${result.totpSessionId}`, '1', 300);
+  });
+
+  it('rejects password confirmation keys before accessing the cache', async () => {
+    await expect(authService.verifyTotp({ totpSessionId: 'password-confirmation:1', totpCode: '000000' })).rejects.toThrow(
+      'AUTH_ERROR_TOTP_SESSION_NOT_FOUND',
+    );
+
+    expect(cacheService.get).not.toHaveBeenCalled();
+    expect(cacheService.del).not.toHaveBeenCalled();
   });
 
   it('counts invalid TOTP attempts for the session', async () => {
     cacheService.get.mockImplementation((key: string) => {
-      if (key === 'session-id') {
+      if (key === `totp-session:${totpSessionId}`) {
         return '1';
       }
 
@@ -71,19 +82,19 @@ describe('AuthService', () => {
     encryptionService.decrypt.mockReturnValue('decrypted-secret');
     vi.spyOn(TotpAuthenticator, 'check').mockReturnValue(false);
 
-    await expect(authService.verifyTotp({ totpSessionId: 'session-id', totpCode: '000000' })).rejects.toThrow('AUTH_ERROR_TOTP_INVALID_CODE');
+    await expect(authService.verifyTotp({ totpSessionId, totpCode: '000000' })).rejects.toThrow('AUTH_ERROR_TOTP_INVALID_CODE');
 
-    expect(cacheService.set).toHaveBeenCalledWith('totp-attempts:session-id', '1', 300);
+    expect(cacheService.set).toHaveBeenCalledWith(`totp-attempts:${totpSessionId}`, '1', 300);
     expect(cacheService.del).not.toHaveBeenCalled();
   });
 
   it('invalidates the TOTP session after the fifth invalid code', async () => {
     cacheService.get.mockImplementation((key: string) => {
-      if (key === 'session-id') {
+      if (key === `totp-session:${totpSessionId}`) {
         return '1';
       }
 
-      if (key === 'totp-attempts:session-id') {
+      if (key === `totp-attempts:${totpSessionId}`) {
         return '4';
       }
 
@@ -93,9 +104,9 @@ describe('AuthService', () => {
     encryptionService.decrypt.mockReturnValue('decrypted-secret');
     vi.spyOn(TotpAuthenticator, 'check').mockReturnValue(false);
 
-    await expect(authService.verifyTotp({ totpSessionId: 'session-id', totpCode: '000000' })).rejects.toThrow('AUTH_ERROR_TOTP_TOO_MANY_ATTEMPTS');
+    await expect(authService.verifyTotp({ totpSessionId, totpCode: '000000' })).rejects.toThrow('AUTH_ERROR_TOTP_TOO_MANY_ATTEMPTS');
 
-    expect(cacheService.del).toHaveBeenCalledWith('totp-attempts:session-id');
-    expect(cacheService.del).toHaveBeenCalledWith('session-id');
+    expect(cacheService.del).toHaveBeenCalledWith(`totp-attempts:${totpSessionId}`);
+    expect(cacheService.del).toHaveBeenCalledWith(`totp-session:${totpSessionId}`);
   });
 });
