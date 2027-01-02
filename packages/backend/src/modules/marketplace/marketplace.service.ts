@@ -288,8 +288,16 @@ export class MarketplaceService {
    * @param appUrn - The ID of the app
    * @returns The image of the app
    */
-  public async getAppImage(appUrn: AppUrn) {
-    const { store } = this.getStoreFromUrn(appUrn);
+  public async getAppImage(appUrn: AppUrn, authenticated: boolean) {
+    const { appName, appStoreId } = extractAppUrn(appUrn);
+    if (!authenticated && !(await this.appStoreService.isGuestAppVisible(appName, appStoreId))) return;
+
+    const store = this.stores.get(appStoreId);
+    if (!store) return;
+
+    // Internal stores hold installed custom apps and never appear in the catalog.
+    if (!authenticated && !store.storeConfig.enabled && !RESERVED_APP_STORE_SLUGS.includes(appStoreId)) return;
+
     return store.getAppImage(appUrn);
   }
 

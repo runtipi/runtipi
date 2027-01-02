@@ -56,26 +56,18 @@ export class MarketplaceController {
   @Get('apps/:urn/image')
   @SkipThrottle()
   async getImage(@Param('urn') urn: string, @Res() res: Response, @Req() req: Request) {
-    const { image, etag } = await this.marketplaceService.getAppImage(castAppUrn(urn));
-
-    if (!image) {
+    res.set('Cache-Control', 'private, no-store');
+    const authenticated = Boolean(req.user) && req.authMethod !== 'forward-auth';
+    const result = await this.marketplaceService.getAppImage(castAppUrn(urn), authenticated);
+    if (!result?.image) {
       throw new NotFoundException('App image not found');
     }
 
+    const { image, etag } = result;
+    res.set({ 'Content-Type': 'image/jpeg', ETag: etag });
     if (req.headers['if-none-match'] === etag) {
-      res.set({
-        'Cache-Control': 'public, max-age=0, stale-while-revalidate=86400, stale-if-error=86400',
-        'Content-Type': 'image/jpeg',
-        ETag: etag,
-      });
       return res.status(304).end();
     }
-
-    res.set({
-      'Cache-Control': 'public, max-age=0, stale-while-revalidate=86400, stale-if-error=86400',
-      'Content-Type': 'image/jpeg',
-      ETag: etag,
-    });
 
     return res.send(image);
   }
