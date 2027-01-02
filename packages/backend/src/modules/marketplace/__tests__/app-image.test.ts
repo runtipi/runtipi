@@ -33,12 +33,15 @@ const setup = async (guestDashboard = true) => {
   return { request, res, repository, filesystem };
 };
 
-test.each(['demo:store', 'demo:_user', 'demo:missing'])('denies hidden or missing %s before reading files or comparing ETags', async (urn) => {
-  const { request, filesystem, res } = await setup();
-  await expect(request(urn, { headers: { 'if-none-match': '"logo"' } })).rejects.toThrow(NotFoundException);
-  expect(filesystem.readBinaryFile).not.toHaveBeenCalled();
-  expect(res.status).not.toHaveBeenCalled();
-});
+test.each(['demo:store', 'demo:disabled', 'demo:_user', 'demo:missing'])(
+  'denies hidden or missing %s before reading files or comparing ETags',
+  async (urn) => {
+    const { request, filesystem, res } = await setup();
+    await expect(request(urn, { headers: { 'if-none-match': '"logo"' } })).rejects.toThrow(NotFoundException);
+    expect(filesystem.readBinaryFile).not.toHaveBeenCalled();
+    expect(res.status).not.toHaveBeenCalled();
+  },
+);
 
 test('denies guest images when the guest dashboard is off', async () => {
   const { request, repository } = await setup(false);
@@ -46,13 +49,7 @@ test('denies guest images when the guest dashboard is off', async () => {
   await expect(request('demo:store')).rejects.toThrow(NotFoundException);
 });
 
-test('denies guest images from disabled stores', async () => {
-  const { request, repository } = await setup();
-  repository.getGuestApp.mockResolvedValue({ id: 1 });
-  await expect(request('demo:disabled')).rejects.toThrow(NotFoundException);
-});
-
-test.each(['store', '_user'])('serves an explicitly shared guest logo from %s without shared caching', async (slug) => {
+test.each(['store', 'disabled', '_user'])('serves an explicitly shared guest logo from %s without shared caching', async (slug) => {
   const { request, repository, res } = await setup();
   repository.getGuestApp.mockResolvedValue({ id: 1 });
   await request(`demo:${slug}`);

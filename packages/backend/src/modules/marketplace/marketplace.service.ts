@@ -292,13 +292,7 @@ export class MarketplaceService {
     const { appName, appStoreId } = extractAppUrn(appUrn);
     if (!authenticated && !(await this.appStoreService.isGuestAppVisible(appName, appStoreId))) return;
 
-    const store = this.stores.get(appStoreId);
-    if (!store) return;
-
-    // Internal stores hold installed custom apps and never appear in the catalog.
-    if (!authenticated && !store.storeConfig.enabled && !RESERVED_APP_STORE_SLUGS.includes(appStoreId)) return;
-
-    return store.getAppImage(appUrn);
+    return this.stores.get(appStoreId)?.getAppImage(appUrn);
   }
 
   public async getAppUpdateInfo(appUrn: AppUrn) {
